@@ -14,9 +14,17 @@ function renderGroupTable() {
     groupDatabase.forEach(g => {
         let statusClass = 'bg-slate-100 text-slate-700';
         const statusStr = g["狀態"]?.trim() || '';
-        if (statusStr === '已抵台') statusClass = 'bg-emerald-50 text-emerald-700 font-medium border border-emerald-200/50';
-        else if (statusStr === '已下單' || statusStr === 'Focus已下單') statusClass = 'bg-blue-50 text-blue-700 font-medium border border-blue-200/50';
-        else if (statusStr === '待下單') statusClass = 'bg-rose-50 text-rose-700 font-medium border border-rose-200/50';
+
+        // 依狀態給予不同顏色
+        if (statusStr === '已抵台') {
+            statusClass = 'bg-emerald-50 text-emerald-700 font-medium border border-emerald-200/50';
+        } else if (statusStr === '已下單' || statusStr === 'Focus已下單') {
+            statusClass = 'bg-blue-50 text-blue-700 font-medium border border-blue-200/50';
+        } else if (statusStr === '運送中') {
+            statusClass = 'bg-amber-50 text-amber-700 font-medium border border-amber-200/50';
+        } else if (statusStr === '待下單') {
+            statusClass = 'bg-rose-50 text-rose-700 font-medium border border-rose-200/50';
+        }
 
         const groupName = g["團名"] || '未註明';
         const shipTime = g["運回時間"] || '-';
