@@ -37,9 +37,9 @@
             <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
                 <span class="w-1.5 h-5 bg-teal-500 rounded-full"></span> 🛒 代購下單購物車（買家專用）
             </h2>
-            <p class="text-xs text-slate-400">選好商品與數量後按「送出訂單」就完成登記，不用再另外填表單囉！</p>
+            <p class="text-xs text-slate-400">點成員名字或＋就會加一個，選好後按「送出訂單」就完成登記，不用再另外填表單囉！</p>
             
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-100">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-100">
                 <div class="flex items-center gap-1.5">
                     <span class="text-xs font-bold text-slate-600 shrink-0">您的名稱:</span>
                     <input type="text" id="cartBuyerName" placeholder="請輸入FB用戶名稱" class="w-full px-2.5 py-1 bg-white border border-slate-200 rounded-lg outline-none text-xs text-slate-700">
@@ -49,12 +49,6 @@
                     <select id="cartGroupSelect" onchange="handleGroupChange()" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg outline-none text-xs text-slate-700">
                         <option value="">載入中...</option>
                     </select>
-                </div>
-                <div class="flex justify-end items-center">
-                    <button onclick="addCartRow()"
-                        class="w-full sm:w-auto bg-teal-500 hover:bg-teal-600 text-white text-xs font-bold px-4 py-1.5 rounded-lg shadow-sm transition cursor-pointer text-center">
-                        ➕ 新增品項
-                    </button>
                 </div>
             </div>
 

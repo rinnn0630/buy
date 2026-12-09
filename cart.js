@@ -19,71 +19,59 @@ function renderCartGroups() {
     handleGroupChange();
 }
 
+let cartQty = {}; // "商品ID|款式" → 數量
+
 function handleGroupChange() {
-    document.getElementById('cartRowsContainer').innerHTML = '';
+    cartQty = {};
     hideCartResult();
-    if (document.getElementById('cartGroupSelect').value) addCartRow();
-    calculateCartTotal();
+    renderCartProducts();
 }
 
-function addCartRow() {
+// 每個商品一張卡片；分成員的商品每個成員一個 −/＋，點一下就加一個
+function renderCartProducts() {
     const gid = document.getElementById('cartGroupSelect').value;
-    if (!gid) return;
-    const container = document.getElementById('cartRowsContainer');
-    const rowId = 'cart_row_' + Date.now() + Math.floor(Math.random() * 1000);
-    const options = `<option value="">選擇商品...</option>` + groupProducts(gid)
-        .map(p => `<option value="${esc(p.id)}">${esc(p.name)} ($${p.price})</option>`).join('');
-
-    container.insertAdjacentHTML('beforeend', `
-        <div id="${rowId}" class="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center bg-white p-3 rounded-xl border border-slate-100 shadow-sm animate-fadeIn">
-            <select class="cartItemSelect w-full sm:flex-[2] px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg outline-none text-slate-700 text-sm" onchange="onCartItemChange('${rowId}')">
-                ${options}
-            </select>
-            <div class="flex gap-2 items-center w-full sm:flex-[1]">
-                <select class="cartItemStyle hidden flex-1 min-w-0 px-2 py-2 bg-slate-50 border border-slate-200 rounded-lg outline-none text-slate-700 text-sm"></select>
-                <input type="number" min="1" max="99" value="1" oninput="calculateCartTotal()" class="cartItemQty w-16 px-2 py-2 bg-slate-50 border border-slate-200 rounded-lg outline-none text-slate-700 font-mono text-center text-sm shrink-0 ml-auto" aria-label="數量">
-                <button onclick="removeCartRow('${rowId}')" class="text-rose-500 hover:text-rose-700 font-bold px-2 text-sm cursor-pointer shrink-0" aria-label="刪除這列">✕</button>
-            </div>
-        </div>`);
-    calculateCartTotal();
-}
-
-function onCartItemChange(rowId) {
-    const row = document.getElementById(rowId);
-    const gid = document.getElementById('cartGroupSelect').value;
-    const p = publicProducts.find(x => x.id === row.querySelector('.cartItemSelect').value);
-    const styleSel = row.querySelector('.cartItemStyle');
     const g = publicGroups.find(x => x.id === gid);
-    if (p && p.variants && g && g.members.length) {
-        styleSel.innerHTML = `<option value="">選擇款式...</option>` + g.members.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
-        styleSel.classList.remove('hidden');
-    } else {
-        styleSel.innerHTML = '';
-        styleSel.classList.add('hidden');
-    }
+    const box = document.getElementById('cartRowsContainer');
+    if (!g) { box.innerHTML = ''; calculateCartTotal(); return; }
+    const ps = groupProducts(gid);
+    box.innerHTML = ps.length ? ps.map(p => {
+        const vs = p.variants && g.members.length ? g.members : [''];
+        const sub = vs.reduce((s, v) => s + (cartQty[p.id + '|' + v] || 0), 0);
+        return `<div class="bg-white p-3 rounded-xl border ${sub ? 'border-teal-300' : 'border-slate-100'} shadow-sm">
+            <div class="flex justify-between items-baseline gap-2 mb-2">
+                <span class="font-bold text-slate-800">${esc(p.name)}</span>
+                <span class="text-sm font-mono text-slate-500 whitespace-nowrap">$${p.price}${sub ? ` <b class="text-teal-700">× ${sub}</b>` : ''}</span>
+            </div>
+            <div class="flex flex-wrap gap-1.5">${vs.map(v => {
+                const k = p.id + '|' + v, q = cartQty[k] || 0;
+                return `<div class="flex items-center rounded-lg border ${q ? 'border-teal-400 bg-teal-50' : 'border-slate-200 bg-slate-50'}">
+                    ${v ? `<button type="button" data-k="${esc(k)}" data-d="1" class="pl-2.5 pr-1 py-2 text-sm text-slate-700 whitespace-nowrap">${esc(v)}</button>` : ''}
+                    ${q || !v ? `<button type="button" data-k="${esc(k)}" data-d="-1" class="w-8 h-9 font-bold text-slate-500" aria-label="減少">−</button><span class="min-w-5 text-center font-bold font-mono">${q}</span>` : ''}
+                    <button type="button" data-k="${esc(k)}" data-d="1" class="w-8 h-9 font-bold text-teal-700" aria-label="增加">＋</button>
+                </div>`;
+            }).join('')}</div>
+        </div>`;
+    }).join('') : `<p class="text-sm text-slate-400 text-center py-4">這個團還沒有上架商品</p>`;
     calculateCartTotal();
 }
 
-function removeCartRow(rowId) {
-    const row = document.getElementById(rowId);
-    if (row) row.remove();
-    calculateCartTotal();
+function cartStep(k, d) {
+    cartQty[k] = Math.max(0, Math.min(99, (cartQty[k] || 0) + d));
+    if (!cartQty[k]) delete cartQty[k];
+    hideCartResult();
+    renderCartProducts();
 }
 
-// 讀出購物車內容；problems 會列出還沒選款式的商品
 function readCart() {
-    const items = [], problems = [];
-    document.querySelectorAll('#cartRowsContainer > div').forEach(row => {
-        const p = publicProducts.find(x => x.id === row.querySelector('.cartItemSelect').value);
-        if (!p) return;
-        const styleSel = row.querySelector('.cartItemStyle');
-        const variant = styleSel.classList.contains('hidden') ? '' : styleSel.value;
-        const qty = Math.max(0, Math.min(99, parseInt(row.querySelector('.cartItemQty').value) || 0));
-        if (!qty) return;
-        if (!styleSel.classList.contains('hidden') && !variant) problems.push(p.name);
-        items.push({ pid: p.id, variant, qty, name: p.name, price: p.price });
-    });
-    return { items, problems };
+    const items = [];
+    for (const [k, qty] of Object.entries(cartQty)) {
+        const i = k.indexOf('|');
+        const p = publicProducts.find(x => x.id === k.slice(0, i));
+        if (p && qty) items.push({ pid: p.id, variant: k.slice(i + 1), qty, name: p.name, price: p.price });
+    }
+    const order = publicProducts.map(p => p.id);
+    items.sort((a, b) => order.indexOf(a.pid) - order.indexOf(b.pid));
+    return { items, problems: [] };
 }
 
 function calculateCartTotal() {
@@ -140,10 +128,9 @@ async function submitCart() {
         await api('submitOrder', { gid, buyer, note, items: items.map(({ pid, variant, qty }) => ({ pid, variant, qty })) });
         const total = items.reduce((s, i) => s + i.qty * i.price, 0);
         showCartResult(`🎉 訂單已送出！商品金額 ${money(total)}<br><span class="text-xs font-normal">狀態會先顯示「待確認」，團主確認數量後會通知匯款。之後可以在下方「查詢我的訂單」輸入名稱查看進度。</span>`, true);
-        document.getElementById('cartRowsContainer').innerHTML = '';
+        cartQty = {};
         document.getElementById('cartNote').value = '';
-        addCartRow();
-        calculateCartTotal();
+        renderCartProducts();
         document.getElementById('buyerInput').value = buyer;
     } catch (e) {
         showCartResult('送出失敗：' + esc(e.message), false);
@@ -152,3 +139,8 @@ async function submitCart() {
         btn.innerText = '✅ 送出訂單';
     }
 }
+
+document.getElementById('cartRowsContainer').addEventListener('click', e => {
+    const b = e.target.closest('button[data-k]');
+    if (b) cartStep(b.dataset.k, +b.dataset.d);
+});
