@@ -9,11 +9,19 @@ function apiReady() {
 // 用 text/plain 送出，避免瀏覽器的跨網域預檢（Apps Script 不支援）
 async function api(action, data = {}) {
     if (!apiReady()) throw new Error("系統尚未設定後端網址（api.js）");
-    const res = await fetch(API_URL, {
+    const send = () => fetch(API_URL, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify({ action, ...data })
     });
+    let res;
+    try { res = await send(); }
+    catch (e) {
+        // 網路偶爾斷線：等一下自動再試一次（送出訂單不重試，避免重複下單）
+        if (action === "submitOrder") throw new Error("網路連線中斷，請確認訂單是否已送出（可用下方查詢）再重試");
+        await new Promise(r => setTimeout(r, 1200));
+        try { res = await send(); } catch (e2) { throw new Error("網路連線失敗，請稍後再試"); }
+    }
     let json;
     try { json = await res.json(); } catch (e) { throw new Error("伺服器回應格式錯誤"); }
     if (!json.ok) throw new Error(json.error || "發生錯誤");

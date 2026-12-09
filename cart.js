@@ -32,7 +32,12 @@ function renderCartProducts() {
     const gid = document.getElementById('cartGroupSelect').value;
     const g = publicGroups.find(x => x.id === gid);
     const box = document.getElementById('cartRowsContainer');
-    if (!g) { box.innerHTML = ''; calculateCartTotal(); return; }
+    document.getElementById('cartPanel').classList.toggle('hidden', !g);
+    if (!g) {
+        box.innerHTML = `<div class="bg-ice rounded-2xl p-5"><p class="font-bold">目前沒有收單中的團</p><p class="text-sm text-ink-soft mt-1">可以先看看下面的<a href="#groups" class="underline underline-offset-2">各團進度</a>，開團時會在這裡開放下單。</p></div>`;
+        calculateCartTotal();
+        return;
+    }
     const ps = groupProducts(gid);
     box.innerHTML = ps.length ? ps.map(p => {
         const vs = p.variants && g.members.length ? g.members : [''];

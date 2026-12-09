@@ -34,6 +34,7 @@
         .ticket .stub { position: relative; border-top: 2px dashed #d3deed; }
         .ticket .stub::before, .ticket .stub::after { content: ""; position: absolute; top: -11px; width: 20px; height: 20px; border-radius: 50%; background: #f6f8fc; }
         .ticket .stub::before { left: -10px; } .ticket .stub::after { right: -10px; }
+        .no-bar { scrollbar-width: none; } .no-bar::-webkit-scrollbar { display: none; }
         details > summary { list-style: none; } details > summary::-webkit-details-marker { display: none; }
         details[open] .chev { transform: rotate(180deg); }
         @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
@@ -46,12 +47,12 @@
     <header class="sticky top-0 z-10 bg-snow/90 backdrop-blur border-b border-frost">
         <div class="max-w-2xl mx-auto px-4 h-14 flex items-center gap-3">
             <a href="#top" class="font-black text-lg tracking-tight whitespace-nowrap">⛄️ 燐的代購</a>
-            <nav class="ml-auto flex gap-1 overflow-x-auto text-sm font-medium text-ink-soft" aria-label="頁面區塊">
-                <a href="#order" class="px-2.5 py-1.5 rounded-full hover:bg-ice whitespace-nowrap">下單</a>
-                <a href="#lookup" class="px-2.5 py-1.5 rounded-full hover:bg-ice whitespace-nowrap">查訂單</a>
-                <a href="#groups" class="px-2.5 py-1.5 rounded-full hover:bg-ice whitespace-nowrap">進度</a>
-                <a href="#calc" class="px-2.5 py-1.5 rounded-full hover:bg-ice whitespace-nowrap">運費</a>
-                <a href="#rules" class="px-2.5 py-1.5 rounded-full hover:bg-ice whitespace-nowrap">須知</a>
+            <nav class="ml-auto flex overflow-x-auto no-bar text-sm font-medium text-ink-soft -mr-2" aria-label="頁面區塊">
+                <a href="#order" class="px-2 py-1.5 rounded-full hover:bg-ice whitespace-nowrap">下單</a>
+                <a href="#lookup" class="px-2 py-1.5 rounded-full hover:bg-ice whitespace-nowrap">查訂單</a>
+                <a href="#groups" class="px-2 py-1.5 rounded-full hover:bg-ice whitespace-nowrap">進度</a>
+                <a href="#calc" class="px-2 py-1.5 rounded-full hover:bg-ice whitespace-nowrap">運費</a>
+                <a href="#rules" class="px-2 py-1.5 rounded-full hover:bg-ice whitespace-nowrap">須知</a>
             </nav>
         </div>
     </header>
@@ -92,7 +93,7 @@
 
             <div id="cartRowsContainer" class="space-y-3 mt-4"></div>
 
-            <div class="mt-4 bg-ink text-white rounded-2xl p-4 sm:p-5 space-y-4">
+            <div id="cartPanel" class="mt-4 bg-ink text-white rounded-2xl p-4 sm:p-5 space-y-4">
                 <div class="flex items-end justify-between gap-3">
                     <div>
                         <span class="text-xs text-white/70 block">商品金額（二補運費另計）</span>
@@ -226,14 +227,14 @@
     </main>
 
     <!-- 依序載入模組，順序不可調換；?v= 讓瀏覽器在更新後載入新檔案 -->
-    <script src="api.js?v=20261209c"></script>
-    <script src="utils.js?v=20261209c"></script>
-    <script src="data.js?v=20261209c"></script>
-    <script src="cart.js?v=20261209c"></script>
-    <script src="search.js?v=20261209c"></script>
-    <script src="calc.js?v=20261209c"></script>
-    <script src="group-status.js?v=20261209c"></script>
-    <script src="init.js?v=20261209c"></script>
+    <script src="api.js?v=20261209d"></script>
+    <script src="utils.js?v=20261209d"></script>
+    <script src="data.js?v=20261209d"></script>
+    <script src="cart.js?v=20261209d"></script>
+    <script src="search.js?v=20261209d"></script>
+    <script src="calc.js?v=20261209d"></script>
+    <script src="group-status.js?v=20261209d"></script>
+    <script src="init.js?v=20261209d"></script>
 </body>
 
 </html>
