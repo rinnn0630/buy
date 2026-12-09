@@ -1,0 +1,396 @@
+/**
+ * 燐的代購系統 — 後端（Google Apps Script）
+ *
+ * 安裝方式請看 README.md 的「設定後端」。
+ * 這段程式放在你的 Google 試算表裡（擴充功能 → Apps Script），
+ * 會自動建立 4 個「系統_」開頭的分頁來存資料：
+ *   系統_團、系統_商品、系統_訂單、系統_明細
+ * 這些分頁請不要改欄位名稱和順序；內容可以直接在試算表裡看、也可以手動修正。
+ */
+
+// ⚠️ 第一次執行 setup() 前，把這裡改成你自己的後台密碼（之後要改密碼，改這裡再執行一次 setup()）
+const ADMIN_PASSWORD_INIT = '請改成你的密碼';
+
+// 舊的手打訂單分頁：查詢時一併顯示，舊團結束後可以改成 ''
+const LEGACY_SHEET = '訂單統計';
+
+const ORDER_STATUSES = ['待確認', '待匯款', '已匯款', '已下單', '已到貨', '已寄件', '已取消'];
+const GROUP_STATUSES = ['開團中', '待下單', '已下單', '運送中', '已抵台', '已結團'];
+
+const SHEETS = {
+  groups:   { name: '系統_團',   cols: ['團ID', '團名', '狀態', '運回時間', '二補說明', '開放下單', '成員', '排序', '建立時間'] },
+  products: { name: '系統_商品', cols: ['商品ID', '團ID', '品名', '定價', '國際運費', '分成員', '排序'] },
+  orders:   { name: '系統_訂單', cols: ['訂單ID', '團ID', '團名', '買家名', '狀態', '運費調整', '備註', '建立時間', '更新時間'] },
+  items:    { name: '系統_明細', cols: ['訂單ID', '商品ID', '團名', '買家名', '品名', '款式', '數量', '單價', '小計'] },
+};
+
+/* ===================== 安裝 ===================== */
+
+function setup() {
+  const ss = SpreadsheetApp.getActive();
+  Object.keys(SHEETS).forEach(function (k) {
+    const def = SHEETS[k];
+    let sh = ss.getSheetByName(def.name);
+    if (!sh) sh = ss.insertSheet(def.name);
+    sh.getRange(1, 1, 1, def.cols.length).setValues([def.cols]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  });
+  if (ADMIN_PASSWORD_INIT && ADMIN_PASSWORD_INIT !== '請改成你的密碼') {
+    PropertiesService.getScriptProperties().setProperty('ADMIN_PASSWORD', String(ADMIN_PASSWORD_INIT));
+  } else {
+    throw new Error('請先把最上面的 ADMIN_PASSWORD_INIT 改成你自己的密碼，再執行一次 setup()');
+  }
+}
+
+/* ===================== 進入點 ===================== */
+
+function doGet(e) {
+  return handle_((e && e.parameter) || {});
+}
+
+function doPost(e) {
+  let body = {};
+  try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); }
+  catch (err) { return json_({ ok: false, error: '資料格式錯誤' }); }
+  return handle_(body);
+}
+
+function handle_(req) {
+  try {
+    const action = String(req.action || '');
+    const pub = { publicData: publicData_, submitOrder: submitOrder_, lookup: lookup_ };
+    const admin = {
+      adminLogin: function () { return { ok: true }; },
+      adminData: adminData_,
+      saveGroup: saveGroup_,
+      deleteGroup: deleteGroup_,
+      saveOrder: saveOrder_,
+      setStatus: setStatus_,
+      deleteOrder: deleteOrder_,
+    };
+    if (pub[action]) return json_(Object.assign({ ok: true }, pub[action](req)));
+    if (admin[action]) {
+      checkAdmin_(req.password);
+      return json_(Object.assign({ ok: true }, admin[action](req)));
+    }
+    return json_({ ok: false, error: '未知的動作' });
+  } catch (err) {
+    return json_({ ok: false, error: String(err && err.message ? err.message : err) });
+  }
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function checkAdmin_(pwd) {
+  const real = PropertiesService.getScriptProperties().getProperty('ADMIN_PASSWORD');
+  if (!real) throw new Error('後台密碼還沒設定，請在 Apps Script 執行 setup()');
+  if (String(pwd || '') !== real) {
+    Utilities.sleep(800); // 減慢猜密碼
+    throw new Error('密碼錯誤');
+  }
+}
+
+/* ===================== 試算表讀寫 ===================== */
+
+function sheet_(key) {
+  const def = SHEETS[key];
+  const sh = SpreadsheetApp.getActive().getSheetByName(def.name);
+  if (!sh) throw new Error('找不到分頁「' + def.name + '」，請先在 Apps Script 執行 setup()');
+  return sh;
+}
+
+function read_(key) {
+  const def = SHEETS[key], sh = sheet_(key);
+  const n = sh.getLastRow() - 1;
+  if (n < 1) return [];
+  const vals = sh.getRange(2, 1, n, def.cols.length).getValues();
+  return vals.filter(function (r) { return r[0] !== '' && r[0] !== null; }).map(function (r) {
+    const o = {};
+    def.cols.forEach(function (c, i) { o[c] = r[i]; });
+    return o;
+  });
+}
+
+function writeAll_(key, rows) {
+  const def = SHEETS[key], sh = sheet_(key);
+  const last = sh.getLastRow();
+  if (last > 1) sh.getRange(2, 1, last - 1, def.cols.length).clearContent();
+  if (rows.length) {
+    sh.getRange(2, 1, rows.length, def.cols.length).setValues(rows.map(function (o) {
+      return def.cols.map(function (c) { return o[c] === undefined || o[c] === null ? '' : o[c]; });
+    }));
+  }
+}
+
+function withLock_(fn) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) throw new Error('系統忙碌中，請稍後再試');
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+
+/* ===================== 小工具 ===================== */
+
+const bool_ = function (v) { return v === true || String(v).toUpperCase() === 'TRUE'; };
+const num_ = function (v) { const n = Number(v); return isFinite(n) ? n : 0; };
+const str_ = function (v, max) { return String(v === undefined || v === null ? '' : v).trim().slice(0, max || 200); };
+const nameKey_ = function (s) { return String(s || '').replace(/\s+/g, '').toLowerCase(); };
+const newId_ = function (p) { return p + Utilities.getUuid().replace(/-/g, '').slice(0, 10); };
+const members_ = function (g) {
+  return String(g['成員'] || '').split(/[,，、\n]/).map(function (s) { return s.trim(); }).filter(String);
+};
+
+function groupOut_(g) {
+  return {
+    id: String(g['團ID']), name: String(g['團名']), status: String(g['狀態'] || ''),
+    eta: String(g['運回時間'] || ''), shipNote: String(g['二補說明'] || ''),
+    open: bool_(g['開放下單']), members: members_(g), sort: num_(g['排序']),
+    createdAt: g['建立時間'] ? new Date(g['建立時間']).getTime() : 0,
+  };
+}
+function productOut_(p) {
+  return {
+    id: String(p['商品ID']), gid: String(p['團ID']), name: String(p['品名']),
+    price: num_(p['定價']), ship: num_(p['國際運費']), variants: bool_(p['分成員']), sort: num_(p['排序']),
+  };
+}
+function orderOut_(o) {
+  return {
+    id: String(o['訂單ID']), gid: String(o['團ID']), buyer: String(o['買家名']),
+    status: String(o['狀態'] || '待確認'), shipAdj: num_(o['運費調整']), note: String(o['備註'] || ''),
+    createdAt: o['建立時間'] ? new Date(o['建立時間']).getTime() : 0,
+  };
+}
+function itemOut_(i) {
+  return {
+    oid: String(i['訂單ID']), pid: String(i['商品ID']), name: String(i['品名']),
+    variant: String(i['款式'] || ''), qty: num_(i['數量']), price: num_(i['單價']),
+  };
+}
+const bySort_ = function (a, b) { return (a.sort - b.sort) || (a.createdAt || 0) - (b.createdAt || 0); };
+
+/* ===================== 公開（客人） ===================== */
+
+function publicData_() {
+  const groups = read_('groups').map(groupOut_).filter(function (g) { return g.status !== '已結團'; });
+  const openIds = {};
+  groups.forEach(function (g) { if (g.open) openIds[g.id] = true; });
+  const products = read_('products').map(productOut_).filter(function (p) { return openIds[p.gid]; });
+  groups.sort(bySort_);
+  products.sort(bySort_);
+  return { groups: groups, products: products };
+}
+
+function submitOrder_(req) {
+  const buyer = str_(req.buyer, 50);
+  const note = str_(req.note, 300);
+  if (!buyer) throw new Error('請填寫您的名稱');
+  const reqItems = Array.isArray(req.items) ? req.items.slice(0, 100) : [];
+  return withLock_(function () {
+    const g = read_('groups').map(groupOut_).filter(function (x) { return x.id === String(req.gid); })[0];
+    if (!g) throw new Error('找不到這個團');
+    if (!g.open) throw new Error('這個團目前沒有開放下單');
+    const prods = {};
+    read_('products').map(productOut_).forEach(function (p) { if (p.gid === g.id) prods[p.id] = p; });
+    const merged = {};
+    reqItems.forEach(function (it) {
+      const p = prods[String(it.pid)];
+      const q = Math.floor(num_(it.qty));
+      if (!p || q <= 0 || q > 99) return;
+      let v = str_(it.variant, 40);
+      if (!p.variants) v = '';
+      else if (v && g.members.indexOf(v) === -1) throw new Error('「' + p.name + '」沒有「' + v + '」這個款式');
+      const k = p.id + '|' + v;
+      merged[k] = (merged[k] || 0) + q;
+    });
+    const keys = Object.keys(merged);
+    if (!keys.length) throw new Error('請至少選一個商品');
+    const oid = newId_('O');
+    const now = new Date();
+    const orders = read_('orders');
+    orders.push({ '訂單ID': oid, '團ID': g.id, '團名': g.name, '買家名': buyer, '狀態': '待確認', '運費調整': 0, '備註': note, '建立時間': now, '更新時間': now });
+    const items = read_('items');
+    keys.forEach(function (k) {
+      const parts = k.split('|'), p = prods[parts[0]], q = merged[k];
+      items.push({ '訂單ID': oid, '商品ID': p.id, '團名': g.name, '買家名': buyer, '品名': p.name, '款式': parts[1], '數量': q, '單價': p.price, '小計': q * p.price });
+    });
+    writeAll_('orders', orders);
+    writeAll_('items', items);
+    return { orderId: oid };
+  });
+}
+
+function lookup_(req) {
+  const key = nameKey_(req.name);
+  if (!key) throw new Error('請輸入名稱');
+  const groups = {};
+  read_('groups').map(groupOut_).forEach(function (g) { groups[g.id] = g; });
+  const prods = {};
+  read_('products').map(productOut_).forEach(function (p) { prods[p.id] = p; });
+  const orders = read_('orders').map(orderOut_).filter(function (o) { return nameKey_(o.buyer) === key && o.status !== '已取消'; });
+  const want = {};
+  orders.forEach(function (o) { want[o.id] = []; });
+  read_('items').map(itemOut_).forEach(function (i) { if (want[i.oid]) want[i.oid].push(i); });
+  const out = orders.map(function (o) {
+    const g = groups[o.gid] || { name: '', status: '', eta: '', shipNote: '' };
+    let amt = 0, ship = 0;
+    const lines = want[o.id].map(function (i) {
+      amt += i.qty * i.price;
+      ship += i.qty * (prods[i.pid] ? prods[i.pid].ship : 0);
+      return { name: i.name, variant: i.variant, qty: i.qty, price: i.price };
+    });
+    ship += o.shipAdj;
+    return {
+      buyer: o.buyer, group: g.name, groupStatus: g.status, eta: g.eta, shipNote: g.shipNote,
+      status: o.status, note: o.note, lines: lines, amount: amt, ship: ship, createdAt: o.createdAt,
+    };
+  }).sort(function (a, b) { return b.createdAt - a.createdAt; });
+  return { orders: out.concat(legacyLookup_(key)) };
+}
+
+// 讀舊分頁（欄位：買家名、團名、狀態、購買商品、商品金額、二補）
+function legacyLookup_(key) {
+  if (!LEGACY_SHEET) return [];
+  const sh = SpreadsheetApp.getActive().getSheetByName(LEGACY_SHEET);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const vals = sh.getDataRange().getDisplayValues();
+  const head = vals[0].map(function (h) { return String(h).trim(); });
+  const col = function (n) { return head.indexOf(n); };
+  const iName = col('買家名'), iGroup = col('團名'), iStatus = col('狀態'), iItems = col('購買商品'), iAmt = col('商品金額'), iShip = col('二補');
+  if (iName < 0) return [];
+  const pick = function (r, i) { return i < 0 ? '' : String(r[i] || '').trim(); };
+  return vals.slice(1).filter(function (r) { return pick(r, iStatus) && nameKey_(r[iName]) === key; }).map(function (r) {
+    return {
+      legacy: true, buyer: pick(r, iName), group: pick(r, iGroup), groupStatus: '', eta: '', shipNote: '',
+      status: pick(r, iStatus), note: '', itemsText: pick(r, iItems), amount: num_(String(pick(r, iAmt)).replace(/[^\d.]/g, '')),
+      shipText: pick(r, iShip), lines: [], ship: 0, createdAt: 0,
+    };
+  });
+}
+
+/* ===================== 後台 ===================== */
+
+function adminData_() {
+  return {
+    groups: read_('groups').map(groupOut_).sort(bySort_),
+    products: read_('products').map(productOut_).sort(bySort_),
+    orders: read_('orders').map(orderOut_),
+    items: read_('items').map(itemOut_),
+    orderStatuses: ORDER_STATUSES, groupStatuses: GROUP_STATUSES,
+  };
+}
+
+function saveGroup_(req) {
+  const g = req.group || {};
+  const name = str_(g.name, 60);
+  if (!name) throw new Error('請填團名');
+  return withLock_(function () {
+    const groups = read_('groups');
+    const gid = g.id ? String(g.id) : newId_('G');
+    let row = groups.filter(function (x) { return String(x['團ID']) === gid; })[0];
+    if (!row) { row = { '團ID': gid, '建立時間': new Date() }; groups.push(row); }
+    row['團名'] = name;
+    row['狀態'] = GROUP_STATUSES.indexOf(g.status) >= 0 ? g.status : '開團中';
+    row['運回時間'] = str_(g.eta, 60);
+    row['二補說明'] = str_(g.shipNote, 500);
+    row['開放下單'] = !!g.open;
+    row['成員'] = (Array.isArray(g.members) ? g.members : []).map(function (m) { return str_(m, 40); }).filter(String).join(',');
+    row['排序'] = num_(g.sort);
+    writeAll_('groups', groups);
+
+    if (Array.isArray(req.products)) {
+      const others = read_('products').filter(function (p) { return String(p['團ID']) !== gid; });
+      req.products.forEach(function (p, i) {
+        const pname = str_(p.name, 60);
+        if (!pname) return;
+        others.push({ '商品ID': p.id ? String(p.id) : newId_('P'), '團ID': gid, '品名': pname, '定價': num_(p.price), '國際運費': num_(p.ship), '分成員': !!p.variants, '排序': i });
+      });
+      writeAll_('products', others);
+    }
+    // 團名改了，順便更新訂單與明細上的團名（只是方便在試算表裡看）
+    ['orders', 'items'].forEach(function (k) {
+      const rows = read_(k);
+      let changed = false;
+      rows.forEach(function (r) { if (String(r['團ID'] || '') === gid && r['團名'] !== name) { r['團名'] = name; changed = true; } });
+      if (k === 'items') {
+        const oids = {};
+        read_('orders').forEach(function (o) { if (String(o['團ID']) === gid) oids[o['訂單ID']] = true; });
+        rows.forEach(function (r) { if (oids[r['訂單ID']] && r['團名'] !== name) { r['團名'] = name; changed = true; } });
+      }
+      if (changed) writeAll_(k, rows);
+    });
+    return { id: gid };
+  });
+}
+
+function deleteGroup_(req) {
+  const gid = String(req.id || '');
+  return withLock_(function () {
+    const orders = read_('orders');
+    const dropO = {};
+    orders.forEach(function (o) { if (String(o['團ID']) === gid) dropO[o['訂單ID']] = true; });
+    writeAll_('orders', orders.filter(function (o) { return !dropO[o['訂單ID']]; }));
+    writeAll_('items', read_('items').filter(function (i) { return !dropO[i['訂單ID']]; }));
+    writeAll_('products', read_('products').filter(function (p) { return String(p['團ID']) !== gid; }));
+    writeAll_('groups', read_('groups').filter(function (g) { return String(g['團ID']) !== gid; }));
+    return {};
+  });
+}
+
+function saveOrder_(req) {
+  const o = req.order || {};
+  const buyer = str_(o.buyer, 50);
+  if (!buyer) throw new Error('請填買家名稱');
+  return withLock_(function () {
+    const g = read_('groups').map(groupOut_).filter(function (x) { return x.id === String(o.gid); })[0];
+    if (!g) throw new Error('找不到這個團');
+    const prods = {};
+    read_('products').map(productOut_).forEach(function (p) { if (p.gid === g.id) prods[p.id] = p; });
+    const orders = read_('orders');
+    const oid = o.id ? String(o.id) : newId_('O');
+    let row = orders.filter(function (x) { return String(x['訂單ID']) === oid; })[0];
+    if (!row) { row = { '訂單ID': oid, '建立時間': new Date() }; orders.push(row); }
+    row['團ID'] = g.id; row['團名'] = g.name; row['買家名'] = buyer;
+    row['狀態'] = ORDER_STATUSES.indexOf(o.status) >= 0 ? o.status : '待確認';
+    row['運費調整'] = num_(o.shipAdj); row['備註'] = str_(o.note, 300); row['更新時間'] = new Date();
+    // 舊明細的單價保留（客人下單當下的價格），新加的用目前定價
+    const oldItems = read_('items');
+    const oldPrice = {};
+    oldItems.forEach(function (i) { if (String(i['訂單ID']) === oid) oldPrice[i['商品ID'] + '|' + i['款式']] = num_(i['單價']); });
+    const items = oldItems.filter(function (i) { return String(i['訂單ID']) !== oid; });
+    (Array.isArray(req.items) ? req.items : []).forEach(function (it) {
+      const p = prods[String(it.pid)];
+      const q = Math.floor(num_(it.qty));
+      if (!p || q <= 0) return;
+      const v = p.variants ? str_(it.variant, 40) : '';
+      const k = p.id + '|' + v;
+      const price = oldPrice.hasOwnProperty(k) ? oldPrice[k] : p.price;
+      items.push({ '訂單ID': oid, '商品ID': p.id, '團名': g.name, '買家名': buyer, '品名': p.name, '款式': v, '數量': q, '單價': price, '小計': q * price });
+    });
+    writeAll_('orders', orders);
+    writeAll_('items', items);
+    return { id: oid };
+  });
+}
+
+function setStatus_(req) {
+  const ids = (Array.isArray(req.ids) ? req.ids : [req.id]).map(String);
+  if (ORDER_STATUSES.indexOf(req.status) < 0) throw new Error('狀態不正確');
+  return withLock_(function () {
+    const orders = read_('orders');
+    const now = new Date();
+    orders.forEach(function (o) { if (ids.indexOf(String(o['訂單ID'])) >= 0) { o['狀態'] = req.status; o['更新時間'] = now; } });
+    writeAll_('orders', orders);
+    return {};
+  });
+}
+
+function deleteOrder_(req) {
+  const oid = String(req.id || '');
+  return withLock_(function () {
+    writeAll_('orders', read_('orders').filter(function (o) { return String(o['訂單ID']) !== oid; }));
+    writeAll_('items', read_('items').filter(function (i) { return String(i['訂單ID']) !== oid; }));
+    return {};
+  });
+}
