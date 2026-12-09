@@ -23,7 +23,10 @@ const SHEETS = {
   products: { name: '系統_商品', cols: ['商品ID', '團ID', '品名', '定價', '國際運費', '分成員', '排序'] },
   orders:   { name: '系統_訂單', cols: ['訂單ID', '團ID', '團名', '買家名', '狀態', '運費調整', '備註', '建立時間', '更新時間', '二補狀態'] },
   items:    { name: '系統_明細', cols: ['訂單ID', '商品ID', '團名', '買家名', '品名', '款式', '數量', '單價', '小計'] },
+  settings: { name: '系統_設定', cols: ['項目', '內容'] },
 };
+// 前台公告（存在「系統_設定」分頁，後台可以修改）
+const NOTICE_KEYS = { open: '換檔開放中', pending: '換檔待開放' };
 
 /* ===================== 安裝 ===================== */
 
@@ -68,6 +71,7 @@ function handle_(req) {
       saveOrder: saveOrder_,
       setStatus: setStatus_,
       setShipStatus: setShipStatus_,
+      saveNotice: saveNotice_,
       deleteOrder: deleteOrder_,
     };
     if (pub[action]) return json_(Object.assign({ ok: true }, pub[action](req)));
@@ -98,7 +102,8 @@ function checkAdmin_(pwd) {
 
 function sheet_(key) {
   const def = SHEETS[key];
-  const sh = SpreadsheetApp.getActive().getSheetByName(def.name);
+  let sh = SpreadsheetApp.getActive().getSheetByName(def.name);
+  if (!sh && key === 'settings') sh = SpreadsheetApp.getActive().insertSheet(def.name);
   if (!sh) throw new Error('找不到分頁「' + def.name + '」，請先在 Apps Script 執行 setup()');
   // 新版本加了欄位時，自動補上標題列
   const head = sh.getRange(1, 1, 1, def.cols.length).getValues()[0];
@@ -185,7 +190,7 @@ function publicData_() {
   const products = read_('products').map(productOut_).filter(function (p) { return openIds[p.gid]; });
   groups.sort(bySort_);
   products.sort(bySort_);
-  return { groups: groups, products: products };
+  return { groups: groups, products: products, notice: notice_() };
 }
 
 function submitOrder_(req) {
@@ -283,7 +288,7 @@ function adminData_() {
     products: read_('products').map(productOut_).sort(bySort_),
     orders: read_('orders').map(orderOut_),
     items: read_('items').map(itemOut_),
-    orderStatuses: ORDER_STATUSES, groupStatuses: GROUP_STATUSES, shipStatuses: SHIP_STATUSES,
+    orderStatuses: ORDER_STATUSES, groupStatuses: GROUP_STATUSES, shipStatuses: SHIP_STATUSES, notice: notice_(),
   };
 }
 
@@ -402,6 +407,22 @@ function setShipStatus_(req) {
     orders.forEach(function (o) { if (ids.indexOf(String(o['訂單ID'])) >= 0) { o['二補狀態'] = req.shipStatus; o['更新時間'] = now; } });
     writeAll_('orders', orders);
     return {};
+  });
+}
+
+function notice_() {
+  const m = {};
+  read_('settings').forEach(function (r) { m[String(r['項目'])] = String(r['內容'] || ''); });
+  return { open: m[NOTICE_KEYS.open] || '', pending: m[NOTICE_KEYS.pending] || '' };
+}
+
+function saveNotice_(req) {
+  return withLock_(function () {
+    const rows = read_('settings').filter(function (r) { return r['項目'] !== NOTICE_KEYS.open && r['項目'] !== NOTICE_KEYS.pending; });
+    rows.push({ '項目': NOTICE_KEYS.open, '內容': str_(req.open, 300) });
+    rows.push({ '項目': NOTICE_KEYS.pending, '內容': str_(req.pending, 300) });
+    writeAll_('settings', rows);
+    return { notice: notice_() };
   });
 }
 

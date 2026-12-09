@@ -17,6 +17,7 @@ async function initSystem() {
         publicProducts = data.products || [];
         renderCartGroups();
         renderGroupTable();
+        renderNotice(data.notice || {});
 
         statusEl.className = "text-xs font-medium text-emerald-700";
         statusEl.innerText = "● 已連線";

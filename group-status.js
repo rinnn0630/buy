@@ -7,6 +7,11 @@ const GROUP_STATUS_COLORS = {
     '已抵台': 'bg-teal-100 text-teal-800'
 };
 
+function renderNotice(n) {
+    document.getElementById('liveNoticeOpen').innerText = '開放中：' + (n.open || '目前沒有');
+    document.getElementById('liveNoticePending').innerText = '待開放：' + (n.pending || '目前沒有');
+}
+
 function renderGroupTable() {
     const box = document.getElementById('groupStatusTableMobile');
     if (!publicGroups.length) {

@@ -84,15 +84,17 @@ const pill = s => `<span class="px-2 py-0.5 rounded-full text-xs font-semibold w
 /* ---------- 畫面 ---------- */
 function render() {
     const gs = S.data.groups;
-    if (S.gid !== '__cust' && !G()) S.gid = gs.length ? (gs.find(g => g.status !== '已結團') || gs[0]).id : null;
+    if (S.gid !== '__cust' && S.gid !== '__notice' && !G()) S.gid = gs.length ? (gs.find(g => g.status !== '已結團') || gs[0]).id : null;
     const tab = (id, label, sub) => `<button data-g="${esc(id)}" class="shrink-0 px-4 py-2.5 rounded-t-xl text-sm font-bold ${id === S.gid ? 'bg-slate-50 text-slate-800' : 'bg-slate-700 text-slate-200 hover:bg-slate-600'}">${label}${sub ? `<span class="ml-1.5 text-xs font-normal opacity-70">${sub}</span>` : ''}</button>`;
     $('#tabs').innerHTML = gs.filter(g => g.status !== '已結團' || g.id === S.gid).map(g => tab(g.id, esc(g.name), esc(g.status) + (g.open ? '・收單中' : ''))).join('')
         + `<button data-act="newgroup" class="shrink-0 px-4 py-2.5 rounded-t-xl text-sm font-bold border-2 border-dashed border-slate-500 border-b-0 text-slate-200">＋ 開新團</button>`
         + tab('__cust', '👥 客人總覽')
+        + tab('__notice', '📢 公告')
         + (gs.some(g => g.status === '已結團') ? `<select data-act="closedpick" class="shrink-0 ml-1 my-1 text-sm bg-slate-700 text-slate-200 rounded-lg px-2" aria-label="已結團"><option value="">已結團…</option>${gs.filter(g => g.status === '已結團').map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select>` : '');
     $('#reloadBtn').classList.remove('hidden');
     const app = $('#app');
     if (S.gid === '__cust') { app.innerHTML = custView(); return; }
+    if (S.gid === '__notice') { app.innerHTML = noticeView(); return; }
     const g = G();
     if (!g) {
         app.innerHTML = `<div class="text-center bg-white border-2 border-dashed border-slate-200 rounded-2xl p-10 space-y-3"><p class="text-lg font-bold">還沒有任何團</p><p class="text-slate-500 text-sm">先開一個團、加入商品，客人就能在前台下單。</p><button data-act="newgroup" class="${B_MAIN}">＋ 開新團</button></div>`;
@@ -229,6 +231,17 @@ function setupView(g) {
             <div class="flex gap-2"><button data-act="resetgroup" class="${B_GHOST}">還原</button><button data-act="savegroup" class="${B_MAIN}">儲存設定</button></div>
         </div>
         <p class="text-xs text-slate-400">刪除商品後，已經下單的明細仍會保留在訂單裡。</p>
+    </div>`;
+}
+
+function noticeView() {
+    const n = S.data.notice || { open: '', pending: '' };
+    return `<h2 class="text-2xl font-bold mb-1">公告</h2>
+    <p class="text-sm text-slate-500 mb-4">顯示在前台「跟團須知 → 換檔須知」最上面。留白會顯示「目前沒有」。</p>
+    <div class="bg-white rounded-2xl border border-slate-100 p-4 sm:p-5 space-y-4 max-w-xl">
+        <label class="block"><span class="text-sm font-bold">換檔開放中</span><input id="nOpen" value="${esc(n.open)}" placeholder="例：FC聖誕" class="${INPUT} w-full mt-1"></label>
+        <label class="block"><span class="text-sm font-bold">換檔待開放</span><input id="nPending" value="${esc(n.pending)}" placeholder="例：跨年控" class="${INPUT} w-full mt-1"></label>
+        <div class="text-right"><button data-act="savenotice" class="${B_MAIN}">儲存公告</button></div>
     </div>`;
 }
 
@@ -491,6 +504,9 @@ document.addEventListener('click', async e => {
         render(); toast(`已加入 ${n} 個，記得按「儲存設定」`);
     }
     if (a === 'resetgroup') { S.edit = null; render(); }
+    if (a === 'savenotice') {
+        try { const r = await call('saveNotice', { open: $('#nOpen').value, pending: $('#nPending').value }); S.data.notice = r.notice; toast('已儲存，前台會顯示新公告'); load(); } catch (e) { }
+    }
     if (a === 'savegroup') {
         const e2 = S.edit;
         if (!e2.name.trim()) { toast('請填團名'); return; }

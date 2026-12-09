@@ -18,10 +18,8 @@ async function fetchShippingData() {
     albumPrices = [];
     japanStepPrices = [];
 
-    let liveNoticeOpenVal = "目前開放中：暫無資料";
-    let liveNoticePendingVal = "待開放：暫無資料";
 
-    data.table.rows.forEach((row, rowIndex) => {
+    data.table.rows.forEach((row) => {
         // A、B 欄：週邊與國際運費
         if (row.c[0] && row.c[0].v !== null) {
             const val = String(row.c[0].v).trim();
@@ -57,19 +55,7 @@ async function fetchShippingData() {
                 });
             }
         }
-
-        // K、L 欄：換檔公告（第一列）
-        if (rowIndex === 0) {
-            if (row.c[10] && row.c[10].v !== null && String(row.c[10].v).trim() !== "") {
-                liveNoticeOpenVal = String(row.c[10].v).trim();
-            }
-            if (row.c[11] && row.c[11].v !== null && String(row.c[11].v).trim() !== "") {
-                liveNoticePendingVal = String(row.c[11].v).trim();
-            }
-        }
     });
 
-    document.getElementById('liveNoticeOpen').innerText = liveNoticeOpenVal;
-    document.getElementById('liveNoticePending').innerText = liveNoticePendingVal;
     japanStepPrices.sort((a, b) => a.limit - b.limit);
 }
