@@ -523,18 +523,27 @@ document.addEventListener('input', e => {
 });
 
 $('#reloadBtn').addEventListener('click', () => { S.edit = null; load(); });
-$('#loginForm').addEventListener('submit', async e => {
-    e.preventDefault();
-    const pwd = $('#pwd').value;
+async function doLogin(e) {
+    if (e) e.preventDefault();
+    const btn = $('#loginBtn'), pwd = $('#pwd').value;
+    if (!pwd || btn.disabled) return;
+    btn.disabled = true; btn.textContent = '登入中…';
+    $('#loginErr').classList.add('hidden');
     try {
         await api('adminLogin', { password: pwd });
         S.pwd = pwd;
         try { sessionStorage.setItem('adminPwd', pwd); } catch (x) { }
-        load();
+        btn.textContent = '載入資料中…';
+        await load();
     } catch (x) {
         $('#loginErr').textContent = '❌ ' + x.message; $('#loginErr').classList.remove('hidden');
+        btn.disabled = false; btn.textContent = '登入';
+        $('#pwd').select();
     }
-});
+}
+$('#loginForm').addEventListener('submit', doLogin);
+// 輸入密碼後按 Enter 直接登入
+$('#pwd').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) doLogin(e); });
 
 // 同一個分頁重新整理時不用再輸入密碼（關掉分頁就要重新登入）
 try {

@@ -33,8 +33,8 @@
         <div class="max-w-sm mx-auto mt-10 bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-3 text-center">
             <p class="text-sm text-slate-500">🔑 請輸入後台密碼</p>
             <form id="loginForm" class="flex gap-2">
-                <input type="password" id="pwd" class="flex-1 px-3 py-2 border border-slate-300 rounded-lg outline-none" autocomplete="current-password" aria-label="密碼">
-                <button class="bg-slate-800 text-white px-4 py-2 rounded-lg font-bold">登入</button>
+                <input type="password" id="pwd" class="flex-1 px-3 py-2 border border-slate-300 rounded-lg outline-none" autocomplete="current-password" enterkeyhint="go" autofocus aria-label="密碼">
+                <button type="submit" id="loginBtn" class="bg-slate-800 text-white px-4 py-2 rounded-lg font-bold disabled:opacity-60 whitespace-nowrap">登入</button>
             </form>
             <p id="loginErr" class="text-sm text-rose-500 hidden"></p>
         </div>
