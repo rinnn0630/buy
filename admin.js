@@ -248,7 +248,7 @@ function openOrder(id) {
     const o = id ? S.data.orders.find(x => x.id === id) : { gid: S.gid, buyer: '', status: '待匯款', shipAdj: 0, note: '' };
     const items = {};
     if (id) itemsOf(id).forEach(i => { const k = i.pid + '|' + i.variant; items[k] = (items[k] || 0) + i.qty; });
-    draft = { id, gid: o.gid, buyer: o.buyer, status: o.status, shipAdj: o.shipAdj || 0, note: o.note || '', items, newProducts: [], msg: '', confirm: false };
+    draft = { id, gid: o.gid, buyer: o.buyer, status: o.status, shipAdj: o.shipAdj || 0, note: o.note || '', items, newProducts: [], newMembers: [], msg: '', confirm: false };
     drawOrder();
     $('#ov').classList.remove('hidden'); $('#ov').classList.add('flex');
 }
@@ -270,11 +270,12 @@ function drawOrder() {
     $('#dlg').innerHTML = `
     <h2 class="text-xl font-bold mb-3">${draft.id ? '編輯訂單' : '新增訂單'}・${esc(g.name)}</h2>
     <label class="block mb-3"><span class="text-sm font-bold">買家名稱</span><input id="dbuyer" list="buyers" value="${esc(draft.buyer)}" class="${INPUT} w-full"><datalist id="buyers">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>
-    <div class="mb-3 space-y-2"><span class="text-sm font-bold">貼上購物車明細（選填）</span>
-        <textarea id="dpaste" rows="3" class="${INPUT} w-full" placeholder="🔹 立牌 目黒🖤 x 1 ($300/件)&#10;🔹 場刊 x 1 ($620/件)"></textarea>
+    <div class="mb-3 space-y-2 bg-indigo-50 rounded-xl p-3"><span class="text-sm font-bold">直接貼上客人的訂單文字</span>
+        <p class="text-xs text-slate-500">私訊原文或購物車明細都可以，一行一個商品。成員後面加數字代表數量，例如「目黑3」。</p>
+        <textarea id="dpaste" rows="5" class="${INPUT} w-full" placeholder="迷你照$30：雪團體、浪花團體、目黑3、道枝3&#10;方形照$45：目黑2、道枝2&#10;扇子$200：雪"></textarea>
         <button data-act="parse" class="${B_GHOST} py-1">解析並填入數量</button>${draft.msg}</div>
     <div class="space-y-2">${products.map(p => {
-        const vs = p.variants ? g.members : [''];
+        const vs = p.variants ? [...g.members, ...draft.newMembers] : [''];
         const extra = Object.keys(draft.items).filter(k => k.startsWith(p.id + '|')).map(k => k.slice(p.id.length + 1)).filter(v => !vs.includes(v));
         return `<div class="bg-slate-50 rounded-xl p-2.5"><div class="flex justify-between text-sm font-bold mb-1.5"><span>${esc(p.name)}</span><span class="text-slate-500 font-mono">$${p.price}</span></div>
         <div class="flex flex-wrap gap-1.5">${[...vs, ...extra].map(v => {
@@ -297,56 +298,93 @@ function keepFields() {
     draft.buyer = $('#dbuyer').value; draft.status = $('#dstat').value;
     draft.shipAdj = +$('#dadj').value || 0; draft.note = $('#dnote').value;
 }
-function locate(str, pre) {
-    let i = 0, j = 0; const P = pre.replace(/\s/g, '');
-    while (i < str.length && j < P.length) {
-        if (/\s/.test(str[i])) { i++; continue; }
-        if (str[i].toLowerCase() === P[j].toLowerCase()) { i++; j++; } else break;
+// ---- 解析文字訂單 ----
+// 支援兩種寫法（可以混在一起貼）：
+//   1. 私訊格式：迷你照$30：雪團體、浪花團體、目黑3、道枝3
+//   2. 購物車格式：🔹 立牌 目黒🖤 x 1 ($300/件)
+const SAME_CHARS = { '黑': '黒', '邊': '辺', '邉': '辺', '澤': '沢', '舘': '館', '濱': '浜', '髙': '高', '﨑': '崎', '團': '団', '體': '体' };
+const fz = s => norm(s).replace(/[️]/g, '').replace(/./g, c => SAME_CHARS[c] || c);
+const stripEmo = s => String(s || '').replace(/[\p{Extended_Pictographic}️]/gu, '').trim();
+function splitQty(tok) {
+    const m = tok.match(/^(.*?)\s*(?:[x×X＊*]\s*)?(\d{1,2})\s*$/u);
+    if (m && m[1].trim()) return { name: m[1].trim(), qty: +m[2] };
+    return { name: tok.trim(), qty: 1 };
+}
+function parseOrderText(text, members, products) {
+    const findP = name => {
+        const n = fz(stripEmo(name).replace(/\s*(NT)?\$\s*\d+.*$/i, ''));
+        return products.find(p => fz(p.name) === n) || products.find(p => n && (n.startsWith(fz(p.name)) || fz(p.name).startsWith(n)));
+    };
+    const findV = v => {
+        const r = fz(v), rs = fz(stripEmo(v)), e = emo(v);
+        return members.find(m => fz(m) === r) || members.find(m => rs && fz(stripEmo(m)) === rs)
+            || (e && members.find(m => emo(m) === e)) || members.find(m => rs && rs.length >= 2 && (fz(m).includes(rs) || rs.includes(fz(stripEmo(m)))));
+    };
+    const out = [], miss = [];
+    for (let line of text.split(/\r?\n/)) {
+        line = line.replace(/^[\s\p{Extended_Pictographic}️・•\-–—*>]+/u, '').trim();
+        if (!line || /^[-=_]{3,}|總金額|團名|買家名稱|注意|^【/.test(line)) continue;
+        const colon = line.search(/[：:]/);
+        if (colon > 0) {
+            // 私訊格式
+            const head = line.slice(0, colon).trim(), body = line.slice(colon + 1).trim();
+            const pm = head.match(/^(.*?)\s*(?:NT)?\$\s*(\d+)/i) || head.match(/^(.*?)\s*(\d+)\s*元/);
+            const pname = (pm ? pm[1] : head).trim(), price = pm ? +pm[2] : 0;
+            const toks = (/[、,，/／;；]/.test(body) ? body.split(/[、,，/／;；]+/) : body.split(/\s+/)).map(t => t.trim()).filter(Boolean);
+            if (!pname) { miss.push(line); continue; }
+            if (!toks.length) { out.push({ pname, price, variant: '', qty: 1 }); continue; }
+            toks.forEach(t => {
+                const { name, qty } = splitQty(t);
+                if (/^\d+$/.test(t)) out.push({ pname, price, variant: '', qty: +t });
+                else out.push({ pname, price, variant: findV(name) || name, qty });
+            });
+            continue;
+        }
+        // 購物車格式：品名 [款式] x 數量 ($價格/件)
+        const m = line.match(/^(.*?)\s*[x×X＊*]\s*(\d+)\s*(?:[（(]\s*(?:NT)?\$?\s*(\d+)[^)）]*[)）])?\s*$/u);
+        const full = (m ? m[1] : line.replace(/[（(].*$/, '')).trim();
+        const qty = m ? +m[2] : 1, price = m && m[3] ? +m[3] : 0;
+        if (!full) { miss.push(line); continue; }
+        const p = [...products].sort((a, b) => fz(b.name).length - fz(a.name).length).find(x => fz(full).startsWith(fz(x.name)));
+        if (p) {
+            let i = 0, k = norm(p.name).length;
+            while (i < full.length && k > 0) { if (!/\s/.test(full[i])) k--; i++; }
+            const rest = full.slice(i).trim();
+            out.push({ pname: p.name, price, variant: rest ? (findV(rest) || rest) : '', qty });
+            continue;
+        }
+        const mem = members.find(mm => fz(full).endsWith(fz(mm)));
+        if (mem) {
+            let i = full.length, k = norm(mem).length;
+            while (i > 0 && k > 0) { if (!/\s/.test(full[i - 1])) k--; i--; }
+            out.push({ pname: full.slice(0, i).trim() || full, price, variant: mem, qty });
+        } else if (full.includes(' ')) {
+            const sp = full.lastIndexOf(' ');
+            out.push({ pname: full.slice(0, sp).trim(), price, variant: full.slice(sp + 1).trim(), qty });
+        } else out.push({ pname: full, price, variant: '', qty });
     }
-    return i;
+    return { entries: out.map(e => ({ ...e, product: findP(e.pname) })), miss };
 }
 function parseCart(text) {
     const { g, products } = draftCtx();
-    const miss = []; let n = 0;
-    const sorted = () => [...products, ...draft.newProducts.filter(p => !products.includes(p))].sort((a, b) => norm(b.name).length - norm(a.name).length);
-    const findV = rest => {
-        const r = norm(rest), e = emo(rest);
-        return g.members.find(m => norm(m) === r) || g.members.find(m => r && (norm(m).includes(r) || r.includes(norm(m)))) || (e && g.members.find(m => emo(m) === e));
-    };
-    for (let line of text.split(/\r?\n/)) {
-        line = line.replace(/^[\s\p{Extended_Pictographic}\u{FE0F}・•\-–—*]+/u, '').trim();
-        if (!line || /^[-=]{3,}|總金額|團名|買家名稱|注意|【/.test(line)) continue;
-        const m = line.match(/^(.*?)\s*[x×X＊*]\s*(\d+)\s*(?:[（(]\s*\$?\s*(\d+)[^)）]*[)）])?\s*$/u);
-        const name = (m ? m[1] : line.replace(/[（(].*$/, '')).trim();
-        const q = m ? +m[2] : 1, price = m && m[3] ? +m[3] : 0;
-        let p = sorted().find(x => norm(name).startsWith(norm(x.name)));
-        let v = '';
-        if (p) {
-            const rest = name.slice(locate(name, p.name)).trim();
-            if (p.variants && rest) v = findV(rest) || rest;
-            else if (!p.variants && rest) p = null;
-        }
+    const { entries, miss } = parseOrderText(text, [...g.members, ...draft.newMembers], products);
+    let n = 0;
+    entries.forEach(e => {
+        let p = e.product || products.find(x => fz(x.name) === fz(e.pname));
         if (!p) {
-            const mem = g.members.find(mm => norm(name).endsWith(norm(mm))) || g.members.find(mm => emo(mm) && emo(name) === emo(mm));
-            let pname = name;
-            if (mem) {
-                v = mem;
-                if (norm(name).endsWith(norm(mem))) {
-                    let i = name.length, k = mem.replace(/\s/g, '').length;
-                    while (i > 0 && k > 0) { if (!/\s/.test(name[i - 1])) k--; i--; }
-                    pname = name.slice(0, i).trim();
-                } else pname = name.slice(0, name.lastIndexOf(' ') > 0 ? name.lastIndexOf(' ') : name.length).trim();
-            }
-            if (!pname) { miss.push(line); continue; }
-            p = sorted().find(x => norm(x.name) === norm(pname));
-            if (!p) { p = { id: nid('P'), gid: draft.gid, name: pname, price, ship: 0, variants: !!mem }; draft.newProducts.push(p); products.push(p); }
-            else if (mem && !p.variants) { miss.push(line); continue; }
+            p = { id: nid('P'), gid: draft.gid, name: e.pname, price: e.price, ship: 0, variants: !!e.variant };
+            draft.newProducts.push(p); products.push(p);
         }
+        let v = e.variant;
+        if (v && !p.variants) {
+            if (draft.newProducts.includes(p)) p.variants = true; else v = '';
+        }
+        if (v && !g.members.includes(v) && !draft.newMembers.includes(v)) draft.newMembers.push(v);
         const k = p.id + '|' + (p.variants ? v : '');
-        draft.items[k] = (draft.items[k] || 0) + q; n += q;
-    }
-    const np = draft.newProducts.length;
-    draft.msg = (n ? `<p class="text-sm bg-emerald-50 text-emerald-800 rounded-lg px-3 py-2">已填入 ${n} 件${np ? `，會新增 ${np} 個商品到這個團（國際運費預設 0，之後到「團與商品設定」修改）` : ''}</p>` : '')
+        draft.items[k] = (draft.items[k] || 0) + e.qty; n += e.qty;
+    });
+    const np = draft.newProducts.length, nm = draft.newMembers.length;
+    draft.msg = (n ? `<p class="text-sm bg-emerald-50 text-emerald-800 rounded-lg px-3 py-2">已填入 ${n} 件，請對一下下面的數量${np ? `<br>會新增 ${np} 個商品：${esc(draft.newProducts.map(p => p.name).join('、'))}（國際運費預設 0）` : ''}${nm ? `<br>會新增款式：${esc(draft.newMembers.join('、'))}` : ''}</p>` : '')
         + (miss.length ? `<p class="text-sm bg-amber-50 text-amber-800 rounded-lg px-3 py-2">這幾行看不懂，請手動選：${esc(miss.join('／'))}</p>` : '')
         || '<p class="text-sm bg-amber-50 text-amber-800 rounded-lg px-3 py-2">沒有讀到商品</p>';
 }
@@ -355,9 +393,9 @@ async function saveOrder() {
     if (!draft.buyer.trim()) { toast('請填買家名稱'); return; }
     const d = draft;
     try {
-        if (d.newProducts.length) {
+        if (d.newProducts.length || d.newMembers.length) {
             const g = S.data.groups.find(x => x.id === d.gid);
-            await call('saveGroup', { group: g, products: [...prodsOf(d.gid), ...d.newProducts] });
+            await call('saveGroup', { group: { ...g, members: [...g.members, ...d.newMembers] }, products: [...prodsOf(d.gid), ...d.newProducts] });
         }
         const items = Object.entries(d.items).filter(([, q]) => q > 0).map(([k, qty]) => { const i = k.indexOf('|'); return { pid: k.slice(0, i), variant: k.slice(i + 1), qty }; });
         await call('saveOrder', { order: { id: d.id, gid: d.gid, buyer: d.buyer.trim(), status: d.status, shipAdj: d.shipAdj, note: d.note }, items });

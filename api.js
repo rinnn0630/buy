@@ -1,6 +1,6 @@
 // 後端連線設定
 // ⚠️ 部署 Apps Script 後，把「網頁應用程式網址」貼在這裡（README 有步驟）
-const API_URL = "請貼上 Apps Script 網頁應用程式網址";
+const API_URL = "https://script.google.com/macros/s/AKfycbwso7SSC6ciX8tuTl1dvW5NcDo7ilsPWaHGVDWaLPc6PdeTm9M8tafT9VpZT2GcwnQ6tg/exec";
 
 function apiReady() {
     return /^https:\/\/script\.google\.com\//.test(API_URL);
