@@ -18,18 +18,18 @@ async function initSystem() {
         renderCartGroups();
         renderGroupTable();
 
-        statusEl.className = "inline-block mt-2 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800";
-        statusEl.innerText = "🟢 資料同步成功！";
+        statusEl.className = "text-xs font-medium text-emerald-700";
+        statusEl.innerText = "● 已連線";
 
         document.getElementById('buyerInput').disabled = false;
         const searchBtn = document.getElementById('searchBtn');
         searchBtn.disabled = false;
-        searchBtn.className = "bg-indigo-600 hover:bg-indigo-700 text-white font-medium px-6 py-3 rounded-xl transition shadow-sm cursor-pointer";
-        searchBtn.innerText = "立即查詢";
+        searchBtn.className = "bg-ink hover:bg-ink/90 text-white font-bold px-5 py-3 rounded-xl whitespace-nowrap cursor-pointer disabled:opacity-60";
+        searchBtn.innerText = "查詢";
     } catch (error) {
         console.error("同步失敗：", error);
-        statusEl.className = "inline-block mt-2 px-3 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-800";
-        statusEl.innerText = "🔴 連線失敗：" + error.message;
+        statusEl.className = "text-xs font-medium text-rose-700";
+        statusEl.innerText = "連線失敗：" + error.message + "，請稍後重新整理";
     }
 }
 

@@ -3,14 +3,14 @@
 function switchCalcMode(mode) {
     currentCalcMode = mode;
     document.getElementById('tab_goods').className = mode === 'goods'
-        ? "px-4 py-2 rounded-lg bg-white text-slate-800 shadow-sm transition cursor-pointer"
-        : "px-4 py-2 rounded-lg text-slate-500 hover:text-slate-700 transition cursor-pointer";
+        ? "px-4 py-2 rounded-lg bg-white shadow-sm cursor-pointer"
+        : "px-4 py-2 rounded-lg text-ink-soft hover:text-ink cursor-pointer";
     document.getElementById('tab_album').className = mode === 'album'
-        ? "px-4 py-2 rounded-lg bg-white text-slate-800 shadow-sm transition cursor-pointer"
-        : "px-4 py-2 rounded-lg text-slate-500 hover:text-slate-700 transition cursor-pointer";
+        ? "px-4 py-2 rounded-lg bg-white shadow-sm cursor-pointer"
+        : "px-4 py-2 rounded-lg text-ink-soft hover:text-ink cursor-pointer";
 
     document.getElementById('japanPayBlock').classList.toggle('hidden', mode === 'album');
-    document.getElementById('resTitlePay').innerText = mode === 'goods' ? "✈️ 總國際運費" : "💿 專輯運費總計";
+    document.getElementById('resTitlePay').innerText = mode === 'goods' ? "國際運費" : "專輯運費";
     
     // 清空舊的列
     document.getElementById('calcRowsContainer').innerHTML = '';
@@ -31,14 +31,14 @@ function addCalcRow() {
     }
 
     const rowHtml = `
-        <div id="${rowId}" class="flex gap-2 items-center bg-white p-3 rounded-xl border border-slate-100 shadow-sm animate-fadeIn">
-            <select class="calcItemType flex-1 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg outline-none text-slate-700 text-xs md:text-sm" onchange="handleItemChange(this)">
+        <div id="${rowId}" class="flex gap-2 items-center">
+            <select class="calcItemType flex-1 min-w-0 px-3 py-2.5 bg-white border border-frost rounded-xl outline-none focus:border-ink" aria-label="品項" onchange="handleItemChange(this)">
                 ${optionsHtml}
             </select>
             <div class="w-20">
-                <input type="number" min="1" value="1" oninput="calculateLiveShipping()" class="calcItemQty w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg outline-none text-slate-700 font-mono text-center text-xs md:text-sm">
+                <input type="number" min="1" value="1" oninput="calculateLiveShipping()" class="calcItemQty w-full px-2 py-2.5 bg-white border border-frost rounded-xl outline-none text-center tabular-nums focus:border-ink" aria-label="數量">
             </div>
-            <button onclick="removeCalcRow('${rowId}')" class="text-rose-500 hover:text-rose-700 font-bold px-2 text-sm cursor-pointer">✕</button>
+            <button onclick="removeCalcRow('${rowId}')" class="text-ink-soft hover:text-rose-600 px-2 py-2 cursor-pointer" aria-label="刪除">✕</button>
         </div>
     `;
     container.insertAdjacentHTML('beforeend', rowHtml);

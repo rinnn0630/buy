@@ -37,21 +37,21 @@ function renderCartProducts() {
     box.innerHTML = ps.length ? ps.map(p => {
         const vs = p.variants && g.members.length ? g.members : [''];
         const sub = vs.reduce((s, v) => s + (cartQty[p.id + '|' + v] || 0), 0);
-        return `<div class="bg-white p-3 rounded-xl border ${sub ? 'border-teal-300' : 'border-slate-100'} shadow-sm">
-            <div class="flex justify-between items-baseline gap-2 mb-2">
-                <span class="font-bold text-slate-800">${esc(p.name)}</span>
-                <span class="text-sm font-mono text-slate-500 whitespace-nowrap">$${p.price}${sub ? ` <b class="text-teal-700">× ${sub}</b>` : ''}</span>
+        return `<div class="bg-white p-3.5 rounded-2xl border ${sub ? 'border-ink' : 'border-frost'}">
+            <div class="flex justify-between items-baseline gap-2 mb-2.5">
+                <span class="font-bold">${esc(p.name)}</span>
+                <span class="text-sm tabular-nums text-ink-soft whitespace-nowrap">$${p.price}${sub ? ` <b class="text-ink">× ${sub}</b>` : ''}</span>
             </div>
             <div class="flex flex-wrap gap-1.5">${vs.map(v => {
                 const k = p.id + '|' + v, q = cartQty[k] || 0;
-                return `<div class="flex items-center rounded-lg border ${q ? 'border-teal-400 bg-teal-50' : 'border-slate-200 bg-slate-50'}">
-                    ${v ? `<button type="button" data-k="${esc(k)}" data-d="1" class="pl-2.5 pr-1 py-2 text-sm text-slate-700 whitespace-nowrap">${esc(v)}</button>` : ''}
-                    ${q || !v ? `<button type="button" data-k="${esc(k)}" data-d="-1" class="w-8 h-9 font-bold text-slate-500" aria-label="減少">−</button><span class="min-w-5 text-center font-bold font-mono">${q}</span>` : ''}
-                    <button type="button" data-k="${esc(k)}" data-d="1" class="w-8 h-9 font-bold text-teal-700" aria-label="增加">＋</button>
+                return `<div class="flex items-center rounded-full border ${q ? 'border-ink bg-ink text-white' : 'border-frost bg-snow'}">
+                    ${v ? `<button type="button" data-k="${esc(k)}" data-d="1" class="pl-3.5 pr-1 py-2 text-sm whitespace-nowrap">${esc(v)}</button>` : ''}
+                    ${q || !v ? `<button type="button" data-k="${esc(k)}" data-d="-1" class="w-8 h-9 font-bold opacity-70" aria-label="減少">−</button><span class="min-w-5 text-center font-bold tabular-nums">${q}</span>` : ''}
+                    <button type="button" data-k="${esc(k)}" data-d="1" class="w-9 h-9 font-bold" aria-label="增加">＋</button>
                 </div>`;
             }).join('')}</div>
         </div>`;
-    }).join('') : `<p class="text-sm text-slate-400 text-center py-4">這個團還沒有上架商品</p>`;
+    }).join('') : `<p class="text-sm text-ink-soft py-4">這個團還沒有上架商品，晚點再來看看。</p>`;
     calculateCartTotal();
 }
 
@@ -91,7 +91,7 @@ function cartText(items) {
 
 function showCartResult(html, ok) {
     const el = document.getElementById('cartResult');
-    el.className = 'p-4 rounded-xl text-sm font-medium ' + (ok ? 'bg-emerald-50 text-emerald-800 border border-emerald-100' : 'bg-rose-50 text-rose-700 border border-rose-100');
+    el.className = 'mt-3 p-4 rounded-xl text-sm font-medium ' + (ok ? 'bg-emerald-50 text-emerald-900' : 'bg-rose-50 text-rose-800');
     el.innerHTML = html;
 }
 
@@ -127,7 +127,7 @@ async function submitCart() {
     try {
         await api('submitOrder', { gid, buyer, note, items: items.map(({ pid, variant, qty }) => ({ pid, variant, qty })) });
         const total = items.reduce((s, i) => s + i.qty * i.price, 0);
-        showCartResult(`🎉 訂單已送出！商品金額 ${money(total)}<br><span class="text-xs font-normal">狀態會先顯示「待確認」，團主確認數量後會通知匯款。之後可以在下方「查詢我的訂單」輸入名稱查看進度。</span>`, true);
+        showCartResult(`訂單已送出，商品金額 ${money(total)}<br><span class="text-xs font-normal">狀態會先顯示「待確認」，團主確認數量後會通知匯款。之後可以在下方「查詢我的訂單」輸入名稱查看進度。</span>`, true);
         cartQty = {};
         document.getElementById('cartNote').value = '';
         renderCartProducts();
@@ -136,7 +136,7 @@ async function submitCart() {
         showCartResult('送出失敗：' + esc(e.message), false);
     } finally {
         btn.disabled = false;
-        btn.innerText = '✅ 送出訂單';
+        btn.innerText = '送出訂單';
     }
 }
 
