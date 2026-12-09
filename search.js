@@ -41,7 +41,10 @@ document.getElementById('searchForm').addEventListener('submit', async function 
                 <div class="text-sm bg-white p-3 rounded-xl border border-slate-100">
                     <span class="text-slate-400 text-xs block mb-1">購買商品</span>
                     ${o.legacy ? `<p class="text-slate-800">${esc(o.itemsText || '無')}</p>` : ''}
-                    <ul class="space-y-0.5">${o.lines.map(l => `<li class="flex justify-between gap-3"><span class="text-slate-800">${esc(l.name)}${l.variant ? ' ' + esc(l.variant) : ''} × ${l.qty}</span><span class="font-mono text-slate-500 whitespace-nowrap">${money(l.qty * l.price)}</span></li>`).join('')}</ul>
+                    <ul class="space-y-2">${groupLines(o.lines).map(g => `<li>
+                        <div class="flex justify-between gap-3"><span class="font-semibold text-slate-800">${esc(g.name)}</span><span class="font-mono text-slate-500 whitespace-nowrap">${g.qty} 件・${money(g.amt)}</span></div>
+                        ${g.parts.length ? `<p class="text-slate-600 leading-relaxed">${esc(g.parts.join('、'))}</p>` : ''}
+                    </li>`).join('')}</ul>
                 </div>
                 <div class="grid grid-cols-2 gap-3 text-sm">
                     <div class="bg-white p-3 rounded-xl border border-slate-100">

@@ -74,7 +74,6 @@ function calc(o) {
     lines.sort((a, b) => order.indexOf(a.pid) - order.indexOf(b.pid));
     return { amt, ship: ship + (o.shipAdj || 0), qty, lines };
 }
-const lineTxt = l => l.name + (l.variant ? ' ' + l.variant : '') + (l.qty > 1 ? '×' + l.qty : '');
 const pill = s => `<span class="px-2 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap ${STATUS_CLS[s] || 'bg-slate-100'}">${esc(s)}</span>`;
 
 /* ---------- 畫面 ---------- */
@@ -139,7 +138,7 @@ function ordersView(g) {
                     <h3 class="font-bold text-slate-800 text-base flex items-center gap-2 flex-wrap">${esc(o.buyer)} ${pill(o.status)}</h3>
                     <div class="text-right"><span class="font-bold font-mono">${money(c.amt)}</span> <span class="text-xs text-slate-500 whitespace-nowrap">二補 ${money(c.ship)}</span></div>
                 </div>
-                <p class="text-sm text-slate-600 mt-1">${esc(c.lines.map(lineTxt).join('、') || '（沒有商品）')}</p>
+                <div class="text-sm text-slate-600 mt-1 space-y-0.5">${groupLines(c.lines).map(gl => `<p>${esc(groupText(gl))}</p>`).join('') || '（沒有商品）'}</div>
                 ${o.note ? `<p class="text-xs text-slate-500 mt-1">備註：${esc(o.note)}</p>` : ''}
                 <div class="flex flex-wrap gap-2 mt-2">
                     <select data-ost="${esc(o.id)}" class="${INPUT} text-sm py-1" aria-label="訂單狀態">${OST().map(s => `<option ${s === o.status ? 'selected' : ''}>${s}</option>`).join('')}</select>
@@ -238,7 +237,7 @@ function custView() {
         const due = r.list.filter(x => x.o.status === '待匯款').reduce((s, x) => s + x.c.amt, 0);
         return `<article class="bg-white rounded-xl border border-slate-100 p-3.5">
             <div class="flex justify-between gap-2 flex-wrap"><h3 class="font-bold">${esc(r.name)}</h3>${due ? `<span class="text-rose-600 font-bold text-sm">待匯款 ${money(due)}</span>` : '<span class="text-xs text-slate-400">無待匯款</span>'}</div>
-            <ul class="text-sm text-slate-600 mt-1 space-y-1">${r.list.map(x => `<li><b>${esc(x.g.name)}</b> ${pill(x.o.status)} ${esc(x.c.lines.map(lineTxt).join('、'))} <span class="font-mono whitespace-nowrap">${money(x.c.amt)}</span></li>`).join('')}</ul>
+            <ul class="text-sm text-slate-600 mt-1 space-y-1">${r.list.map(x => `<li><b>${esc(x.g.name)}</b> ${pill(x.o.status)} ${esc(groupLines(x.c.lines).map(groupText).join('／'))} <span class="font-mono whitespace-nowrap">${money(x.c.amt)}</span></li>`).join('')}</ul>
         </article>`;
     }).join('')}</div>` : `<p class="text-slate-400">沒有找到客人</p>`}`;
 }
@@ -330,7 +329,8 @@ function parseOrderText(text, members, products) {
             const head = line.slice(0, colon).trim(), body = line.slice(colon + 1).trim();
             const pm = head.match(/^(.*?)\s*(?:NT)?\$\s*(\d+)/i) || head.match(/^(.*?)\s*(\d+)\s*元/);
             const pname = (pm ? pm[1] : head).trim(), price = pm ? +pm[2] : 0;
-            const toks = (/[、,，/／;；]/.test(body) ? body.split(/[、,，/／;；]+/) : body.split(/\s+/)).map(t => t.trim()).filter(Boolean);
+            const toks = (/[、,，/／;；]/.test(body) ? body.split(/[、,，/／;；]+/)
+                : (findV(splitQty(body).name) || !/\s/.test(body)) ? [body] : body.split(/\s+/)).map(t => t.trim()).filter(Boolean);
             if (!pname) { miss.push(line); continue; }
             if (!toks.length) { out.push({ pname, price, variant: '', qty: 1 }); continue; }
             toks.forEach(t => {
@@ -406,7 +406,7 @@ async function saveOrder() {
 /* ---------- 文字 ---------- */
 function orderText(o) {
     const g = S.data.groups.find(x => x.id === o.gid), c = calc(o);
-    return `${o.buyer} 您好～這是「${g.name}」的訂單明細：\n${c.lines.map(l => `・${l.name}${l.variant ? ' ' + l.variant : ''} ×${l.qty}　${money(l.price * l.qty)}`).join('\n')}\n商品金額：${money(c.amt)}\n二補運費（預估）：${money(c.ship)}`;
+    return `${o.buyer} 您好～這是「${g.name}」的訂單明細：\n\n${groupLines(c.lines).map(gl => `${groupText(gl)}\n　（${gl.qty} 件 ${money(gl.amt)}）`).join('\n')}\n\n商品金額：${money(c.amt)}\n二補運費（預估）：${money(c.ship)}`;
 }
 async function copy(t) {
     try { await navigator.clipboard.writeText(t); toast('已複製'); }
@@ -490,7 +490,7 @@ document.addEventListener('click', async e => {
         copy(`${g.name} 叫貨清單\n` + tally(g).map(([, r]) => { const ks = Object.keys(r.v); return `${r.name} ×${r.n}` + (ks.length ? `（${ks.map(k => k + r.v[k]).join('、')}）` : ''); }).join('\n'));
     }
     if (a === 'copyall') {
-        copy('買家\t狀態\t購買商品\t商品金額\t二補\t備註\n' + ordersOf(S.gid).filter(o => o.status !== '已取消').map(o => { const c = calc(o); return [o.buyer, o.status, c.lines.map(lineTxt).join('、'), c.amt, c.ship, o.note].join('\t'); }).join('\n'));
+        copy('買家\t狀態\t購買商品\t商品金額\t二補\t備註\n' + ordersOf(S.gid).filter(o => o.status !== '已取消').map(o => { const c = calc(o); return [o.buyer, o.status, groupLines(c.lines).map(groupText).join('／'), c.amt, c.ship, o.note].join('\t'); }).join('\n'));
     }
 });
 

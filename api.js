@@ -28,3 +28,26 @@ function esc(v) {
 function money(n) {
     return "NT$ " + Math.round(Number(n) || 0).toLocaleString("en-US");
 }
+
+// 把訂單明細依商品分類：迷你照：渡辺翔太、目黒蓮×3
+function groupLines(lines) {
+    const map = new Map();
+    lines.forEach(l => {
+        if (!l.qty) return;
+        const g = map.get(l.name) || { name: l.name, price: l.price, qty: 0, amt: 0, parts: [], plain: 0 };
+        g.qty += l.qty;
+        g.amt += l.qty * l.price;
+        if (l.variant) g.parts.push(l.variant + (l.qty > 1 ? '×' + l.qty : ''));
+        else g.plain += l.qty;
+        map.set(l.name, g);
+    });
+    return [...map.values()].map(g => {
+        if (g.plain && g.parts.length) g.parts.push('×' + g.plain);
+        return g;
+    });
+}
+
+// 一行文字：「迷你照：A、B×3」或「場刊 ×2」
+function groupText(g) {
+    return g.name + (g.parts.length ? '：' + g.parts.join('、') : (g.qty > 1 ? ' ×' + g.qty : ''));
+}

@@ -85,7 +85,7 @@ function cartText(items) {
     const buyer = document.getElementById('cartBuyerName').value.trim() || '買家';
     const total = items.reduce((s, i) => s + i.qty * i.price, 0);
     return `【⛄️ 燐的代購系統 - 訂單明細】\n跟團團名：${g ? g.name : ''}\n買家名稱：${buyer}\n-------------------------\n`
-        + items.map(i => `🔹 ${i.name}${i.variant ? ' ' + i.variant : ''} x ${i.qty} ($${i.price}/件)`).join('\n')
+        + groupLines(items).map(g => g.parts.length && !g.plain ? `🔹 ${g.name}$${g.price}：${g.parts.join('、')}` : `🔹 ${g.name} x ${g.qty} ($${g.price}/件)`).join('\n')
         + `\n-------------------------\n💵 商品總金額：${money(total)}\n※ 此金額不包含後續二補的國內外運費。`;
 }
 
