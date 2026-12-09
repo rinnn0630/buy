@@ -30,7 +30,8 @@ function ticketHtml(o) {
         </div>
         <div class="stub px-5 py-4 grid grid-cols-2 gap-3">
             <div><span class="text-xs text-ink-soft block">商品金額</span><span class="text-lg font-black tabular-nums">${money(o.amount)}</span></div>
-            <div><span class="text-xs text-ink-soft block">二補運費（預估）</span><span class="text-lg font-black tabular-nums">${o.legacy ? esc(o.shipText || '—') : money(o.ship)}</span></div>
+            <div><span class="text-xs text-ink-soft block">二補運費${o.shipStatus ? '' : '（預估）'}</span><span class="text-lg font-black tabular-nums">${o.legacy ? esc(o.shipText || '—') : money(o.ship)}</span>
+                ${o.shipStatus ? `<span class="ml-1 px-2 py-0.5 rounded-full text-xs font-bold align-middle ${o.shipStatus === '待付' ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'}">${esc(o.shipStatus)}</span>` : ''}</div>
             ${o.note ? `<p class="col-span-2 text-sm"><span class="text-ink-soft">團主備註：</span>${esc(o.note)}</p>` : ''}
             ${o.shipNote ? `<p class="col-span-2 text-xs text-ink-soft">二補說明：${esc(o.shipNote)}</p>` : ''}
         </div>
@@ -57,8 +58,13 @@ document.getElementById('searchForm').addEventListener('submit', async function 
             return;
         }
         document.getElementById('resultBuyerName').innerText = orders[0].buyer;
-        const due = orders.filter(o => o.status === '待匯款').reduce((s, o) => s + o.amount, 0);
-        container.innerHTML = (due ? `<div class="flex items-center justify-between gap-3 p-4 rounded-2xl bg-rose-50 text-rose-900"><span class="font-bold">待匯款合計</span><span class="text-xl font-black tabular-nums">${money(due)}</span></div>` : '')
+        const dueGoods = orders.filter(o => o.status === '待匯款').reduce((s, o) => s + o.amount, 0);
+        const dueShip = orders.filter(o => o.shipStatus === '待付').reduce((s, o) => s + o.ship, 0);
+        const due = dueGoods + dueShip;
+        container.innerHTML = (due ? `<div class="p-4 rounded-2xl bg-rose-50 text-rose-900">
+                <div class="flex items-center justify-between gap-3"><span class="font-bold">待匯款合計</span><span class="text-xl font-black tabular-nums">${money(due)}</span></div>
+                ${dueGoods && dueShip ? `<p class="text-sm mt-1">商品 ${money(dueGoods)}＋二補 ${money(dueShip)}</p>` : dueShip ? `<p class="text-sm mt-1">二補運費</p>` : ''}
+            </div>` : '')
             + orders.map(ticketHtml).join('');
         document.getElementById('resultArea').classList.remove('hidden');
     } catch (err) {

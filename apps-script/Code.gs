@@ -16,11 +16,12 @@ const LEGACY_SHEET = '訂單統計';
 
 const ORDER_STATUSES = ['待確認', '待匯款', '已匯款', '已下單', '已到貨', '已寄件', '已取消'];
 const GROUP_STATUSES = ['開團中', '待下單', '已下單', '運送中', '已抵台', '已結團'];
+const SHIP_STATUSES = ['', '待付', '已付']; // 二補：空白＝還沒通知
 
 const SHEETS = {
   groups:   { name: '系統_團',   cols: ['團ID', '團名', '狀態', '運回時間', '二補說明', '開放下單', '成員', '排序', '建立時間'] },
   products: { name: '系統_商品', cols: ['商品ID', '團ID', '品名', '定價', '國際運費', '分成員', '排序'] },
-  orders:   { name: '系統_訂單', cols: ['訂單ID', '團ID', '團名', '買家名', '狀態', '運費調整', '備註', '建立時間', '更新時間'] },
+  orders:   { name: '系統_訂單', cols: ['訂單ID', '團ID', '團名', '買家名', '狀態', '運費調整', '備註', '建立時間', '更新時間', '二補狀態'] },
   items:    { name: '系統_明細', cols: ['訂單ID', '商品ID', '團名', '買家名', '品名', '款式', '數量', '單價', '小計'] },
 };
 
@@ -66,6 +67,7 @@ function handle_(req) {
       deleteGroup: deleteGroup_,
       saveOrder: saveOrder_,
       setStatus: setStatus_,
+      setShipStatus: setShipStatus_,
       deleteOrder: deleteOrder_,
     };
     if (pub[action]) return json_(Object.assign({ ok: true }, pub[action](req)));
@@ -98,6 +100,9 @@ function sheet_(key) {
   const def = SHEETS[key];
   const sh = SpreadsheetApp.getActive().getSheetByName(def.name);
   if (!sh) throw new Error('找不到分頁「' + def.name + '」，請先在 Apps Script 執行 setup()');
+  // 新版本加了欄位時，自動補上標題列
+  const head = sh.getRange(1, 1, 1, def.cols.length).getValues()[0];
+  if (head.join('|') !== def.cols.join('|')) sh.getRange(1, 1, 1, def.cols.length).setValues([def.cols]).setFontWeight('bold');
   return sh;
 }
 
@@ -159,6 +164,7 @@ function orderOut_(o) {
   return {
     id: String(o['訂單ID']), gid: String(o['團ID']), buyer: String(o['買家名']),
     status: String(o['狀態'] || '待確認'), shipAdj: num_(o['運費調整']), note: String(o['備註'] || ''),
+    shipStatus: SHIP_STATUSES.indexOf(String(o['二補狀態'] || '')) >= 0 ? String(o['二補狀態'] || '') : '',
     createdAt: o['建立時間'] ? new Date(o['建立時間']).getTime() : 0,
   };
 }
@@ -209,7 +215,7 @@ function submitOrder_(req) {
     const oid = newId_('O');
     const now = new Date();
     const orders = read_('orders');
-    orders.push({ '訂單ID': oid, '團ID': g.id, '團名': g.name, '買家名': buyer, '狀態': '待確認', '運費調整': 0, '備註': note, '建立時間': now, '更新時間': now });
+    orders.push({ '訂單ID': oid, '團ID': g.id, '團名': g.name, '買家名': buyer, '狀態': '待確認', '運費調整': 0, '備註': note, '建立時間': now, '更新時間': now, '二補狀態': '' });
     const items = read_('items');
     keys.forEach(function (k) {
       const parts = k.split('|'), p = prods[parts[0]], q = merged[k];
@@ -243,7 +249,7 @@ function lookup_(req) {
     ship += o.shipAdj;
     return {
       buyer: o.buyer, group: g.name, groupStatus: g.status, eta: g.eta, shipNote: g.shipNote,
-      status: o.status, note: o.note, lines: lines, amount: amt, ship: ship, createdAt: o.createdAt,
+      status: o.status, shipStatus: o.shipStatus, note: o.note, lines: lines, amount: amt, ship: ship, createdAt: o.createdAt,
     };
   }).sort(function (a, b) { return b.createdAt - a.createdAt; });
   return { orders: out.concat(legacyLookup_(key)) };
@@ -277,7 +283,7 @@ function adminData_() {
     products: read_('products').map(productOut_).sort(bySort_),
     orders: read_('orders').map(orderOut_),
     items: read_('items').map(itemOut_),
-    orderStatuses: ORDER_STATUSES, groupStatuses: GROUP_STATUSES,
+    orderStatuses: ORDER_STATUSES, groupStatuses: GROUP_STATUSES, shipStatuses: SHIP_STATUSES,
   };
 }
 
@@ -354,6 +360,7 @@ function saveOrder_(req) {
     row['團ID'] = g.id; row['團名'] = g.name; row['買家名'] = buyer;
     row['狀態'] = ORDER_STATUSES.indexOf(o.status) >= 0 ? o.status : '待確認';
     row['運費調整'] = num_(o.shipAdj); row['備註'] = str_(o.note, 300); row['更新時間'] = new Date();
+    if (o.shipStatus !== undefined) row['二補狀態'] = SHIP_STATUSES.indexOf(o.shipStatus) >= 0 ? o.shipStatus : '';
     // 舊明細的單價保留（客人下單當下的價格），新加的用目前定價
     const oldItems = read_('items');
     const oldPrice = {};
@@ -381,6 +388,18 @@ function setStatus_(req) {
     const orders = read_('orders');
     const now = new Date();
     orders.forEach(function (o) { if (ids.indexOf(String(o['訂單ID'])) >= 0) { o['狀態'] = req.status; o['更新時間'] = now; } });
+    writeAll_('orders', orders);
+    return {};
+  });
+}
+
+function setShipStatus_(req) {
+  const ids = (Array.isArray(req.ids) ? req.ids : [req.id]).map(String);
+  if (SHIP_STATUSES.indexOf(req.shipStatus) < 0) throw new Error('二補狀態不正確');
+  return withLock_(function () {
+    const orders = read_('orders');
+    const now = new Date();
+    orders.forEach(function (o) { if (ids.indexOf(String(o['訂單ID'])) >= 0) { o['二補狀態'] = req.shipStatus; o['更新時間'] = now; } });
     writeAll_('orders', orders);
     return {};
   });

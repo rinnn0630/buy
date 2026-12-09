@@ -29,6 +29,11 @@ function toast(t) {
     clearTimeout(toast.t); toast.t = setTimeout(() => e.style.opacity = 0, 2000);
 }
 const OST = () => S.data.orderStatuses;
+const SST = () => S.data.shipStatuses || ['', '待付', '已付'];
+const sstLabel = s => s ? '二補' + s : '二補未通知';
+const SHIP_CLS = { '待付': 'bg-rose-100 text-rose-800', '已付': 'bg-emerald-100 text-emerald-800' };
+const shipPill = s => s ? `<span class="px-2 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap ${SHIP_CLS[s]}">${esc(sstLabel(s))}</span>` : '';
+const matchFilter = o => S.filter === '全部' ? o.status !== '已取消' : S.filter === '二補待付' ? o.shipStatus === '待付' && o.status !== '已取消' : o.status === S.filter;
 const GST = () => S.data.groupStatuses;
 
 /* ---------- 連線 ---------- */
@@ -104,7 +109,7 @@ function render() {
         <label class="flex items-center gap-2 text-sm font-bold ${g.open ? 'text-teal-700' : 'text-slate-500'}"><input type="checkbox" data-qs="open" ${g.open ? 'checked' : ''} class="w-5 h-5 accent-teal-600"> 前台開放下單</label>
     </div>
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
-        ${[[os.length, '筆訂單'], [money(A), '商品金額'], [money(SH), '二補運費'], [cnt('待確認') + ' / ' + cnt('待匯款'), '待確認 / 待匯款']].map(([v, l]) => `<div class="bg-white rounded-xl border border-slate-100 p-3"><div class="text-xl font-bold text-slate-800 whitespace-nowrap">${v}</div><div class="text-xs text-slate-500">${l}</div></div>`).join('')}
+        ${[[os.length, '筆訂單'], [money(A), '商品金額'], [money(SH), '二補運費'], [cnt('待確認') + ' / ' + cnt('待匯款') + ' / ' + os.filter(o => o.shipStatus === '待付').length, '待確認 / 待匯款 / 二補待付']].map(([v, l]) => `<div class="bg-white rounded-xl border border-slate-100 p-3"><div class="text-xl font-bold text-slate-800 whitespace-nowrap">${v}</div><div class="text-xs text-slate-500">${l}</div></div>`).join('')}
     </div>
     <div class="flex gap-1 border-b-2 border-slate-200 mb-4 overflow-x-auto">
         ${[['orders', '訂單'], ['tally', '叫貨統計'], ['setup', '團與商品設定']].map(([k, t]) => `<button data-view="${k}" class="shrink-0 px-4 py-2.5 font-bold text-sm -mb-0.5 border-b-[3px] ${S.view === k ? 'text-indigo-600 border-indigo-600' : 'text-slate-500 border-transparent'}">${t}</button>`).join('')}
@@ -114,12 +119,12 @@ function render() {
 
 function ordersView(g) {
     const all = ordersOf(g.id);
-    const list = all.filter(o => S.filter === '全部' ? o.status !== '已取消' : o.status === S.filter);
+    const list = all.filter(matchFilter);
     const selN = list.filter(o => S.sel.has(o.id)).length;
     return `
     <div class="flex flex-wrap gap-2 items-center mb-3">
         <button data-act="neworder" class="${B_MAIN}">＋ 手動新增訂單</button>
-        <select data-act="filter" class="${INPUT} text-sm" aria-label="篩選狀態">${['全部', ...OST()].map(s => `<option ${s === S.filter ? 'selected' : ''}>${s}${s === '全部' ? '（不含已取消）' : ''}</option>`).join('')}</select>
+        <select data-act="filter" class="${INPUT} text-sm" aria-label="篩選狀態">${['全部', ...OST(), '二補待付'].map(s => `<option ${s === S.filter ? 'selected' : ''}>${s}${s === '全部' ? '（不含已取消）' : ''}</option>`).join('')}</select>
         <button data-act="copyall" class="${B_GHOST}">複製訂單表</button>
     </div>
     ${list.length ? `
@@ -128,6 +133,9 @@ function ordersView(g) {
         <span class="text-slate-500">已選 ${selN} 筆，改成</span>
         <select id="bulkStatus" class="${INPUT} text-sm py-1" aria-label="批次狀態">${OST().map(s => `<option>${s}</option>`).join('')}</select>
         <button data-act="bulk" class="${B_GHOST} py-1" ${selN ? '' : 'disabled'}>套用</button>
+        <span class="text-slate-500 ml-2">二補改成</span>
+        <select id="bulkShip" class="${INPUT} text-sm py-1" aria-label="批次二補狀態">${SST().map(s => `<option value="${s}">${sstLabel(s)}</option>`).join('')}</select>
+        <button data-act="bulkship" class="${B_GHOST} py-1" ${selN ? '' : 'disabled'}>套用</button>
     </div>
     <div class="space-y-2.5">${list.map(o => {
         const c = calc(o);
@@ -135,13 +143,14 @@ function ordersView(g) {
             <input type="checkbox" data-sel="${esc(o.id)}" ${S.sel.has(o.id) ? 'checked' : ''} class="w-5 h-5 mt-1 shrink-0" aria-label="選取">
             <div class="flex-1 min-w-0">
                 <div class="flex flex-wrap items-center gap-2 justify-between">
-                    <h3 class="font-bold text-slate-800 text-base flex items-center gap-2 flex-wrap">${esc(o.buyer)} ${pill(o.status)}</h3>
+                    <h3 class="font-bold text-slate-800 text-base flex items-center gap-2 flex-wrap">${esc(o.buyer)} ${pill(o.status)} ${shipPill(o.shipStatus)}</h3>
                     <div class="text-right"><span class="font-bold font-mono">${money(c.amt)}</span> <span class="text-xs text-slate-500 whitespace-nowrap">二補 ${money(c.ship)}</span></div>
                 </div>
                 <div class="text-sm text-slate-600 mt-1 space-y-0.5">${groupLines(c.lines).map(gl => `<p>${esc(groupText(gl))}</p>`).join('') || '（沒有商品）'}</div>
                 ${o.note ? `<p class="text-xs text-slate-500 mt-1">備註：${esc(o.note)}</p>` : ''}
                 <div class="flex flex-wrap gap-2 mt-2">
                     <select data-ost="${esc(o.id)}" class="${INPUT} text-sm py-1" aria-label="訂單狀態">${OST().map(s => `<option ${s === o.status ? 'selected' : ''}>${s}</option>`).join('')}</select>
+                    <select data-sst="${esc(o.id)}" class="${INPUT} text-sm py-1" aria-label="二補狀態">${SST().map(s => `<option value="${s}" ${s === (o.shipStatus || '') ? 'selected' : ''}>${sstLabel(s)}</option>`).join('')}</select>
                     <button data-edit="${esc(o.id)}" class="${B_GHOST} py-1">編輯</button>
                     <button data-copy="${esc(o.id)}" class="${B_GHOST} py-1">複製給客人</button>
                 </div>
@@ -234,7 +243,7 @@ function custView() {
     return `<h2 class="text-2xl font-bold mb-3">客人總覽</h2>
     <input id="csearch" value="${esc(S.cust)}" placeholder="搜尋客人名稱" class="${INPUT} w-full sm:w-72 mb-4" aria-label="搜尋客人">
     ${rows.length ? `<div class="space-y-2.5">${rows.map(r => {
-        const due = r.list.filter(x => x.o.status === '待匯款').reduce((s, x) => s + x.c.amt, 0);
+        const due = r.list.reduce((s, x) => s + (x.o.status === '待匯款' ? x.c.amt : 0) + (x.o.shipStatus === '待付' ? x.c.ship : 0), 0);
         return `<article class="bg-white rounded-xl border border-slate-100 p-3.5">
             <div class="flex justify-between gap-2 flex-wrap"><h3 class="font-bold">${esc(r.name)}</h3>${due ? `<span class="text-rose-600 font-bold text-sm">待匯款 ${money(due)}</span>` : '<span class="text-xs text-slate-400">無待匯款</span>'}</div>
             <ul class="text-sm text-slate-600 mt-1 space-y-1">${r.list.map(x => `<li><b>${esc(x.g.name)}</b> ${pill(x.o.status)} ${esc(groupLines(x.c.lines).map(groupText).join('／'))} <span class="font-mono whitespace-nowrap">${money(x.c.amt)}</span></li>`).join('')}</ul>
@@ -247,7 +256,7 @@ function openOrder(id) {
     const o = id ? S.data.orders.find(x => x.id === id) : { gid: S.gid, buyer: '', status: '待匯款', shipAdj: 0, note: '' };
     const items = {};
     if (id) itemsOf(id).forEach(i => { const k = i.pid + '|' + i.variant; items[k] = (items[k] || 0) + i.qty; });
-    draft = { id, gid: o.gid, buyer: o.buyer, status: o.status, shipAdj: o.shipAdj || 0, note: o.note || '', items, newProducts: [], newMembers: [], msg: '', confirm: false };
+    draft = { id, gid: o.gid, buyer: o.buyer, status: o.status, shipStatus: o.shipStatus || '', shipAdj: o.shipAdj || 0, note: o.note || '', items, newProducts: [], newMembers: [], msg: '', confirm: false };
     drawOrder();
     $('#ov').classList.remove('hidden'); $('#ov').classList.add('flex');
 }
@@ -284,6 +293,7 @@ function drawOrder() {
     }).join('') || '<p class="text-sm text-slate-400">這個團還沒有商品，貼上明細會自動建立。</p>'}</div>
     <div class="grid grid-cols-2 gap-3 mt-3">
         <label><span class="text-sm font-bold">狀態</span><select id="dstat" class="${INPUT} w-full">${OST().map(s => `<option ${s === draft.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+        <label><span class="text-sm font-bold">二補</span><select id="dship" class="${INPUT} w-full">${SST().map(s => `<option value="${s}" ${s === draft.shipStatus ? 'selected' : ''}>${sstLabel(s)}</option>`).join('')}</select></label>
         <label><span class="text-sm font-bold">運費調整（可負數）</span><input id="dadj" type="number" inputmode="numeric" value="${esc(draft.shipAdj)}" class="${INPUT} w-full"></label>
     </div>
     <label class="block mt-3"><span class="text-sm font-bold">備註（客人查詢看得到）</span><input id="dnote" value="${esc(draft.note)}" class="${INPUT} w-full"></label>
@@ -294,7 +304,7 @@ function drawOrder() {
 }
 function keepFields() {
     if (!$('#dbuyer')) return;
-    draft.buyer = $('#dbuyer').value; draft.status = $('#dstat').value;
+    draft.buyer = $('#dbuyer').value; draft.status = $('#dstat').value; draft.shipStatus = $('#dship').value;
     draft.shipAdj = +$('#dadj').value || 0; draft.note = $('#dnote').value;
 }
 // ---- 解析文字訂單 ----
@@ -398,7 +408,7 @@ async function saveOrder() {
             await call('saveGroup', { group: { ...g, members: [...g.members, ...d.newMembers] }, products: [...prodsOf(d.gid), ...d.newProducts] });
         }
         const items = Object.entries(d.items).filter(([, q]) => q > 0).map(([k, qty]) => { const i = k.indexOf('|'); return { pid: k.slice(0, i), variant: k.slice(i + 1), qty }; });
-        await call('saveOrder', { order: { id: d.id, gid: d.gid, buyer: d.buyer.trim(), status: d.status, shipAdj: d.shipAdj, note: d.note }, items });
+        await call('saveOrder', { order: { id: d.id, gid: d.gid, buyer: d.buyer.trim(), status: d.status, shipStatus: d.shipStatus, shipAdj: d.shipAdj, note: d.note }, items });
         closeOv(); toast('已儲存'); S.edit = null; await load();
     } catch (e) { }
 }
@@ -406,7 +416,7 @@ async function saveOrder() {
 /* ---------- 文字 ---------- */
 function orderText(o) {
     const g = S.data.groups.find(x => x.id === o.gid), c = calc(o);
-    return `${o.buyer} 您好～這是「${g.name}」的訂單明細：\n\n${groupLines(c.lines).map(gl => `${groupText(gl)}\n　（${gl.qty} 件 ${money(gl.amt)}）`).join('\n')}\n\n商品金額：${money(c.amt)}\n二補運費（預估）：${money(c.ship)}`;
+    return `${o.buyer} 您好～這是「${g.name}」的訂單明細：\n\n${groupLines(c.lines).map(gl => `${groupText(gl)}\n　（${gl.qty} 件 ${money(gl.amt)}）`).join('\n')}\n\n商品金額：${money(c.amt)}${o.status === '待匯款' ? '（待匯款）' : ''}\n二補運費：${money(c.ship)}${o.shipStatus ? '（' + o.shipStatus + '）' : '（預估）'}`;
 }
 async function copy(t) {
     try { await navigator.clipboard.writeText(t); toast('已複製'); }
@@ -465,6 +475,11 @@ document.addEventListener('click', async e => {
         if (!ids.length) return;
         try { await call('setStatus', { ids, status: $('#bulkStatus').value }); S.sel.clear(); toast(`已更新 ${ids.length} 筆`); await load(); } catch (e) { }
     }
+    if (a === 'bulkship') {
+        const ids = ordersOf(S.gid).filter(o => S.sel.has(o.id)).map(o => o.id);
+        if (!ids.length) return;
+        try { await call('setShipStatus', { ids, shipStatus: $('#bulkShip').value }); S.sel.clear(); toast(`已更新 ${ids.length} 筆`); await load(); } catch (e) { }
+    }
     if (a === 'addprod') { S.edit.products.push({ id: nid('P'), name: '', price: 0, ship: 0, variants: false }); render(); }
     if (a === 'bulkp') {
         let n = 0;
@@ -500,8 +515,12 @@ document.addEventListener('change', async e => {
         try { await call('setStatus', { id: d.ost, status: t.value }); await load(); toast('已更新'); } catch (x) { }
         return;
     }
+    if (d.sst !== undefined) {
+        try { await call('setShipStatus', { id: d.sst, shipStatus: t.value }); await load(); toast('已更新'); } catch (x) { }
+        return;
+    }
     if (d.sel) { t.checked ? S.sel.add(d.sel) : S.sel.delete(d.sel); render(); return; }
-    if (d.act === 'selall') { const list = ordersOf(S.gid).filter(o => S.filter === '全部' ? o.status !== '已取消' : o.status === S.filter); list.forEach(o => t.checked ? S.sel.add(o.id) : S.sel.delete(o.id)); render(); return; }
+    if (d.act === 'selall') { const list = ordersOf(S.gid).filter(matchFilter); list.forEach(o => t.checked ? S.sel.add(o.id) : S.sel.delete(o.id)); render(); return; }
     if (d.act === 'filter') { S.filter = t.value.replace('（不含已取消）', ''); S.sel.clear(); render(); return; }
     if (d.act === 'skippending') { S.skipPending = t.checked; render(); return; }
     if (d.act === 'closedpick') { if (t.value) { S.gid = t.value; S.view = 'orders'; S.edit = null; render(); } return; }
