@@ -84,17 +84,19 @@ const pill = s => `<span class="px-2 py-0.5 rounded-full text-xs font-semibold w
 /* ---------- 畫面 ---------- */
 function render() {
     const gs = S.data.groups;
-    if (S.gid !== '__cust' && S.gid !== '__notice' && !G()) S.gid = gs.length ? (gs.find(g => g.status !== '已結團') || gs[0]).id : null;
+    if (!['__cust', '__notice', '__people'].includes(S.gid) && !G()) S.gid = gs.length ? (gs.find(g => g.status !== '已結團') || gs[0]).id : null;
     const tab = (id, label, sub) => `<button data-g="${esc(id)}" class="shrink-0 px-4 py-2.5 rounded-t-xl text-sm font-bold ${id === S.gid ? 'bg-slate-50 text-slate-800' : 'bg-slate-700 text-slate-200 hover:bg-slate-600'}">${label}${sub ? `<span class="ml-1.5 text-xs font-normal opacity-70">${sub}</span>` : ''}</button>`;
     $('#tabs').innerHTML = gs.filter(g => g.status !== '已結團' || g.id === S.gid).map(g => tab(g.id, esc(g.name), esc(g.status) + (g.open ? '・收單中' : ''))).join('')
         + `<button data-act="newgroup" class="shrink-0 px-4 py-2.5 rounded-t-xl text-sm font-bold border-2 border-dashed border-slate-500 border-b-0 text-slate-200">＋ 開新團</button>`
         + tab('__cust', '👥 客人總覽')
+        + tab('__people', '📇 客人資料')
         + tab('__notice', '📢 公告')
         + (gs.some(g => g.status === '已結團') ? `<select data-act="closedpick" class="shrink-0 ml-1 my-1 text-sm bg-slate-700 text-slate-200 rounded-lg px-2" aria-label="已結團"><option value="">已結團…</option>${gs.filter(g => g.status === '已結團').map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select>` : '');
     $('#reloadBtn').classList.remove('hidden');
     const app = $('#app');
     if (S.gid === '__cust') { app.innerHTML = custView(); return; }
     if (S.gid === '__notice') { app.innerHTML = noticeView(); return; }
+    if (S.gid === '__people') { app.innerHTML = peopleView(); return; }
     const g = G();
     if (!g) {
         app.innerHTML = `<div class="text-center bg-white border-2 border-dashed border-slate-200 rounded-2xl p-10 space-y-3"><p class="text-lg font-bold">還沒有任何團</p><p class="text-slate-500 text-sm">先開一個團、加入商品，客人就能在前台下單。</p><button data-act="newgroup" class="${B_MAIN}">＋ 開新團</button></div>`;
@@ -232,6 +234,71 @@ function setupView(g) {
         </div>
         <p class="text-xs text-slate-400">刪除商品後，已經下單的明細仍會保留在訂單裡。</p>
     </div>`;
+}
+
+// FC 到期日：接受 270131、2027/01/31、2027-1-31
+function fcDate(s) {
+    s = String(s || '').trim();
+    let m = s.match(/^(\d{2})(\d{2})(\d{2})$/);
+    if (m) return new Date(2000 + +m[1], +m[2] - 1, +m[3]);
+    m = s.match(/^(\d{4})\D(\d{1,2})\D(\d{1,2})$/);
+    if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+    return null;
+}
+function fcBadge(s) {
+    const d = fcDate(s);
+    if (!s) return '<span class="text-slate-400">—</span>';
+    if (!d) return esc(s);
+    const days = Math.floor((d - new Date(new Date().toDateString())) / 864e5);
+    const txt = `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
+    if (days < 0) return `${txt} <span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-xs font-bold">已過期</span>`;
+    if (days <= 30) return `${txt} <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-xs font-bold">${days} 天後到期</span>`;
+    return txt;
+}
+function peopleView() {
+    const list = (S.data.customers || []).filter(c => !S.pq || [c.name, c.store, c.phone, c.note, c.disc].some(v => norm(v).includes(norm(S.pq))))
+        .sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+    const activeOrders = name => S.data.orders.filter(o => norm(o.buyer) === norm(name) && o.status !== '已取消' && o.status !== '已寄件').length;
+    const row = (label, html) => `<div class="flex gap-2"><dt class="w-16 shrink-0 text-slate-500">${label}</dt><dd class="min-w-0">${html}</dd></div>`;
+    return `<div class="flex flex-wrap items-end justify-between gap-3 mb-1"><h2 class="text-2xl font-bold">客人資料</h2><button data-act="newperson" class="${B_MAIN}">＋ 新增客人</button></div>
+    <p class="text-sm text-slate-500 mb-4">只有登入後台才看得到，不會顯示在前台，也不會存在試算表裡。</p>
+    <input id="psearch" value="${esc(S.pq || '')}" placeholder="搜尋名稱、門市、電話、備註" class="${INPUT} w-full sm:w-80 mb-4" aria-label="搜尋客人資料">
+    ${list.length ? `<div class="grid sm:grid-cols-2 gap-3">${list.map(c => {
+        const n = activeOrders(c.name);
+        return `<article class="bg-white rounded-xl border border-slate-100 p-4">
+            <div class="flex items-start justify-between gap-2 mb-2">
+                <h3 class="font-bold text-lg">${esc(c.name)}</h3>
+                ${n ? `<span class="text-xs text-indigo-700 bg-indigo-50 rounded-full px-2 py-0.5 whitespace-nowrap">進行中訂單 ${n}</span>` : ''}
+            </div>
+            <dl class="text-sm space-y-1">
+                ${row('FC 到期', fcBadge(c.fcExpiry))}
+                ${row('碟', esc(c.disc) || '<span class="text-slate-400">—</span>')}
+                ${row('取件門市', esc(c.store) || '<span class="text-slate-400">—</span>')}
+                ${row('電話', c.phone ? `<button data-copytext="${esc(c.phone)}" class="font-mono underline decoration-dotted underline-offset-2" title="點一下複製">${esc(c.phone)}</button>` : '<span class="text-slate-400">—</span>')}
+                ${c.note ? row('備註', `<span class="whitespace-pre-line">${esc(c.note)}</span>`) : ''}
+            </dl>
+            <div class="flex gap-2 mt-3"><button data-pedit="${esc(c.id)}" class="${B_GHOST} py-1">編輯</button></div>
+        </article>`;
+    }).join('')}</div>` : `<div class="text-center text-slate-400 bg-white border-2 border-dashed border-slate-200 rounded-2xl p-8">${S.data.customers?.length ? '沒有符合的客人' : '還沒有客人資料，按「新增客人」開始建立。'}</div>`}`;
+}
+function openPerson(id) {
+    const c = id ? S.data.customers.find(x => x.id === id) : { name: '', fcExpiry: '', disc: '', store: '', phone: '', note: '' };
+    S.pdel = false;
+    const f = (k, label, ph, type = 'text') => `<label class="block"><span class="text-sm font-bold">${label}</span><input id="pf_${k}" type="${type}" value="${esc(c[k])}" placeholder="${ph}" class="${INPUT} w-full mt-1"></label>`;
+    const names = [...new Set(S.data.orders.map(o => o.buyer))];
+    $('#dlg').innerHTML = `<h2 class="text-xl font-bold mb-3">${id ? '編輯客人資料' : '新增客人'}</h2>
+    <div class="space-y-3">
+        <label class="block"><span class="text-sm font-bold">客人名稱（和下單名稱一樣）</span><input id="pf_name" list="pbuyers" value="${esc(c.name)}" class="${INPUT} w-full mt-1"><datalist id="pbuyers">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>
+        <div class="grid grid-cols-2 gap-3">${f('fcExpiry', 'FC 到期日', '例：270131')}${f('disc', '碟', '例：三盤')}</div>
+        <div class="grid grid-cols-2 gap-3">${f('store', '取件門市', '例：大信')}${f('phone', '電話', '09xxxxxxxx', 'tel')}</div>
+        <label class="block"><span class="text-sm font-bold">備註</span><textarea id="pf_note" rows="2" class="${INPUT} w-full mt-1">${esc(c.note)}</textarea></label>
+    </div>
+    <div class="flex flex-wrap gap-2 justify-between mt-4">
+        <div>${id ? `<button data-act="pdel" data-id="${esc(id)}" class="${B_DANGER}">刪除</button>` : ''}</div>
+        <div class="flex gap-2"><button data-act="oclose" class="${B_GHOST}">取消</button><button data-act="psave" data-id="${esc(id || '')}" class="${B_MAIN}">儲存</button></div>
+    </div>`;
+    $('#ov').classList.remove('hidden'); $('#ov').classList.add('flex');
+    setTimeout(() => $('#pf_name').focus(), 50);
 }
 
 function noticeView() {
@@ -453,6 +520,8 @@ document.addEventListener('click', async e => {
     if (d.g) { S.gid = d.g; S.view = 'orders'; S.sel.clear(); S.edit = null; render(); return; }
     if (d.view) { S.view = d.view; render(); return; }
     if (d.edit) { openOrder(d.edit); return; }
+    if (d.pedit) { openPerson(d.pedit); return; }
+    if (d.copytext) { copy(d.copytext); return; }
     if (d.copy) { copy(orderText(S.data.orders.find(o => o.id === d.copy))); return; }
     if (d.inc || d.dec) { keepFields(); const k = d.inc || d.dec; draft.items[k] = Math.max(0, (draft.items[k] || 0) + (d.inc ? 1 : -1)); drawOrder(); return; }
     if (d.preset) { S.edit.members = PRESETS[d.preset].split(','); render(); return; }
@@ -504,6 +573,17 @@ document.addEventListener('click', async e => {
         render(); toast(`已加入 ${n} 個，記得按「儲存設定」`);
     }
     if (a === 'resetgroup') { S.edit = null; render(); }
+    if (a === 'newperson') openPerson(null);
+    if (a === 'psave') {
+        const c = { id: d.id || undefined };
+        ['name', 'fcExpiry', 'disc', 'store', 'phone', 'note'].forEach(k => c[k] = $('#pf_' + k).value.trim());
+        if (!c.name) { toast('請填客人名稱'); return; }
+        try { const r = await call('saveCustomer', { customer: c }); S.data.customers = r.customers; closeOv(); render(); toast('已儲存'); $('#syncText').textContent = '已同步'; } catch (e) { }
+    }
+    if (a === 'pdel') {
+        if (!S.pdel) { S.pdel = true; b.textContent = '確定刪除？'; return; }
+        try { const r = await call('deleteCustomer', { id: d.id }); S.data.customers = r.customers; closeOv(); render(); toast('已刪除'); $('#syncText').textContent = '已同步'; } catch (e) { }
+    }
     if (a === 'savenotice') {
         try { const r = await call('saveNotice', { open: $('#nOpen').value, pending: $('#nPending').value }); S.data.notice = r.notice; toast('已儲存，前台會顯示新公告'); load(); } catch (e) { }
     }
@@ -551,6 +631,11 @@ document.addEventListener('change', async e => {
     }
 });
 document.addEventListener('input', e => {
+    if (e.target.id === 'psearch') {
+        S.pq = e.target.value; const pos = e.target.selectionStart; render();
+        const i = $('#psearch'); i.focus(); i.setSelectionRange(pos, pos);
+        return;
+    }
     if (e.target.id === 'csearch') {
         S.cust = e.target.value; const pos = e.target.selectionStart; render();
         const i = $('#csearch'); i.focus(); i.setSelectionRange(pos, pos);

@@ -72,6 +72,8 @@ function handle_(req) {
       setStatus: setStatus_,
       setShipStatus: setShipStatus_,
       saveNotice: saveNotice_,
+      saveCustomer: saveCustomer_,
+      deleteCustomer: deleteCustomer_,
       deleteOrder: deleteOrder_,
     };
     if (pub[action]) return json_(Object.assign({ ok: true }, pub[action](req)));
@@ -289,6 +291,7 @@ function adminData_() {
     orders: read_('orders').map(orderOut_),
     items: read_('items').map(itemOut_),
     orderStatuses: ORDER_STATUSES, groupStatuses: GROUP_STATUSES, shipStatuses: SHIP_STATUSES, notice: notice_(),
+    customers: customers_(),
   };
 }
 
@@ -423,6 +426,44 @@ function saveNotice_(req) {
     rows.push({ '項目': NOTICE_KEYS.pending, '內容': str_(req.pending, 300) });
     writeAll_('settings', rows);
     return { notice: notice_() };
+  });
+}
+
+/* ---------- 客人資料（只有後台看得到） ----------
+ * 存在 Apps Script 的「指令碼屬性」，不放在試算表裡，
+ * 所以就算試算表開放共用，電話等資料也不會被看到。 */
+const CUSTOMER_FIELDS = ['name', 'fcExpiry', 'disc', 'store', 'phone', 'note'];
+function customers_() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('CUSTOMERS') || '[]'); }
+  catch (e) { return []; }
+}
+function saveCustomers_(list) {
+  const json = JSON.stringify(list);
+  if (json.length > 400000) throw new Error('客人資料太多，請刪除不需要的資料');
+  PropertiesService.getScriptProperties().setProperty('CUSTOMERS', json);
+}
+function saveCustomer_(req) {
+  const c = req.customer || {};
+  const name = str_(c.name, 50);
+  if (!name) throw new Error('請填客人名稱');
+  return withLock_(function () {
+    const list = customers_();
+    const id = c.id ? String(c.id) : newId_('C');
+    if (list.some(function (x) { return x.id !== id && nameKey_(x.name) === nameKey_(name); })) throw new Error('已經有「' + name + '」的資料了');
+    const row = { id: id };
+    CUSTOMER_FIELDS.forEach(function (f) { row[f] = str_(c[f], f === 'note' ? 500 : 60); });
+    row.name = name;
+    const i = list.findIndex(function (x) { return x.id === id; });
+    if (i >= 0) list[i] = row; else list.push(row);
+    saveCustomers_(list);
+    return { customers: list };
+  });
+}
+function deleteCustomer_(req) {
+  return withLock_(function () {
+    const list = customers_().filter(function (x) { return x.id !== String(req.id); });
+    saveCustomers_(list);
+    return { customers: list };
   });
 }
 
