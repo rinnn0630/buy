@@ -1,0 +1,30 @@
+// 後端連線設定
+// ⚠️ 部署 Apps Script 後，把「網頁應用程式網址」貼在這裡（README 有步驟）
+const API_URL = "請貼上 Apps Script 網頁應用程式網址";
+
+function apiReady() {
+    return /^https:\/\/script\.google\.com\//.test(API_URL);
+}
+
+// 用 text/plain 送出，避免瀏覽器的跨網域預檢（Apps Script 不支援）
+async function api(action, data = {}) {
+    if (!apiReady()) throw new Error("系統尚未設定後端網址（api.js）");
+    const res = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action, ...data })
+    });
+    let json;
+    try { json = await res.json(); } catch (e) { throw new Error("伺服器回應格式錯誤"); }
+    if (!json.ok) throw new Error(json.error || "發生錯誤");
+    return json;
+}
+
+// 把文字轉成安全的 HTML（客人輸入的名字、備註都要經過這裡）
+function esc(v) {
+    return String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function money(n) {
+    return "NT$ " + Math.round(Number(n) || 0).toLocaleString("en-US");
+}

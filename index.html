@@ -6,7 +6,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>⛄️ 燐的代購系統</title>
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
     <style>
         body {
             background-color: #f8fafc;
@@ -38,7 +37,7 @@
             <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
                 <span class="w-1.5 h-5 bg-teal-500 rounded-full"></span> 🛒 代購下單購物車（買家專用）
             </h2>
-            <p class="text-xs text-slate-400">請在下方選取欲購買的商品與數量，確認無誤後可一鍵複製明細私訊傳給我唷！</p>
+            <p class="text-xs text-slate-400">選好商品與數量後按「送出訂單」就完成登記，不用再另外填表單囉！</p>
             
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-100">
                 <div class="flex items-center gap-1.5">
@@ -67,31 +66,33 @@
                         <span class="text-teal-800 font-medium text-xs block mb-0.5">💰 購買商品總計 (不含國內外運費)</span>
                         <span id="cartTotalPay" class="font-bold font-mono text-teal-700 text-xl">NT$ 0</span>
                     </div>
-                    <button onclick="copyCartDetails()" class="w-full sm:w-auto bg-teal-600 hover:bg-teal-700 text-white font-medium text-sm px-5 py-2.5 rounded-xl transition shadow-sm cursor-pointer whitespace-nowrap">
-                        📋 複製訂單明細傳給團主
+                    <button onclick="copyCartDetails()" class="w-full sm:w-auto bg-white hover:bg-slate-50 text-teal-700 border border-teal-200 font-medium text-sm px-4 py-2.5 rounded-xl transition cursor-pointer whitespace-nowrap">
+                        📋 複製明細
                     </button>
                 </div>
 
-                <hr class="border-teal-100">
+                <textarea id="cartNote" rows="2" maxlength="300" placeholder="備註（選填）：例如想併寄、有其他想問的"
+                    class="w-full px-3 py-2 bg-white border border-teal-100 rounded-xl outline-none text-sm text-slate-700"></textarea>
 
-                <div class="flex flex-col items-center justify-center space-y-1.5 pt-1">
-                    <span class="text-xs text-amber-600 font-bold text-center animate-pulse flex items-center gap-1">
-                        ⚠️ 填單前請先私訊團主確認是否還有餘量唷！
+                <div class="flex flex-col items-center justify-center space-y-2">
+                    <span class="text-xs text-amber-600 font-bold text-center">
+                        ⚠️ 熱門品項請先私訊團主確認是否還有餘量唷！
                     </span>
-                    <a href="https://docs.google.com/forms/d/e/1FAIpQLSdaQ1Wgr7GvF_Sy4uJICahMEFGf07uSX-usk2e1c_-BDVqDUw/viewform?usp=publish-editor" target="_blank" class="w-full max-w-md bg-indigo-600 hover:bg-indigo-700 text-white text-center font-semibold text-sm px-6 py-3 rounded-xl transition shadow-sm block cursor-pointer">
-                        📝 前往填寫正式代購表單
-                    </a>
+                    <button id="cartSubmitBtn" onclick="submitCart()" class="w-full max-w-md bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-center font-semibold text-base px-6 py-3 rounded-xl transition shadow-sm cursor-pointer">
+                        ✅ 送出訂單
+                    </button>
                 </div>
+                <div id="cartResult" class="hidden" role="status"></div>
             </div>
         </div>
 
         <div class="bg-white rounded-2xl shadow-md p-6 border border-slate-100">
             <h2 class="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
-                <span class="w-1.5 h-5 bg-indigo-600 rounded-full"></span> 🔎 快速買家檢索
+                <span class="w-1.5 h-5 bg-indigo-600 rounded-full"></span> 🔎 查詢我的訂單
             </h2>
             <form id="searchForm" class="flex flex-col sm:flex-row gap-3">
                 <div class="flex-1">
-                    <input type="text" id="buyerInput" required placeholder="請輸入您的名稱"
+                    <input type="text" id="buyerInput" required placeholder="請輸入下單時填的名稱"
                         class="w-full px-4 py-3 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 transition text-slate-700"
                         disabled>
                 </div>
@@ -284,80 +285,18 @@
             </div>
         </div>
 
-        <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
-            <button onclick="toggleAdminSection()"
-                class="w-full flex items-center justify-between p-4 font-bold text-slate-700 bg-slate-100 hover:bg-slate-200/80 transition outline-none cursor-pointer">
-                <span class="flex items-center gap-2 text-base text-slate-800">
-                    📊 後台管理：商品下單數量總計與團員清單
-                </span>
-                <span id="adminArrow" class="text-slate-400">▼</span>
-            </button>
-            <div id="adminContent" class="hidden border-t border-slate-100 p-5 space-y-6 bg-white">
-                
-                <div id="adminAuthBlock" class="p-4 bg-slate-50 rounded-xl border border-slate-200 max-w-sm mx-auto text-center space-y-3">
-                    <p class="text-xs text-slate-500 font-medium">🔑 請輸入管理員密碼以查看統計資料</p>
-                    <div class="flex gap-2 justify-center">
-                        <input type="password" id="adminPwd" class="px-3 py-1.5 border border-slate-300 rounded-lg outline-none text-sm text-center">
-                        <button onclick="verifyAdminPassword()" class="bg-slate-700 hover:bg-slate-800 text-white text-xs px-4 py-1.5 rounded-lg font-bold">登入</button>
-                    </div>
-                    <p id="authError" class="text-xs text-rose-500 font-medium hidden">❌ 密碼錯誤！</p>
-                </div>
-
-                <div id="adminDataBlock" class="hidden space-y-6">
-                    <div class="flex flex-wrap gap-2 items-center justify-between border-b border-slate-100 pb-2">
-                        <p class="text-xs text-emerald-600 font-bold">🟢 本地數據已完成與雲端「顧客填單」分頁串接，全自動動態統計中！</p>
-                    </div>
-
-                    <div class="space-y-2">
-                        <h3 class="text-sm font-bold text-slate-800 flex items-center gap-1">📦 1. 團主集單下單總數 (自動加總各商品款式件數)</h3>
-                        <div class="overflow-x-auto">
-                            <table class="w-full text-left text-xs border-collapse">
-                                <thead>
-                                    <tr class="border-b border-slate-200 text-slate-400 bg-slate-50 font-semibold">
-                                        <th class="p-2.5">商品名稱與款式</th>
-                                        <th class="p-2.5 text-center">總計需下單數量</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="adminSummaryTable" class="divide-y divide-slate-100 text-slate-600">
-                                    <tr><td colspan="2" class="p-3 text-center text-slate-400">目前雲端暫無填單紀錄。</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-
-                    <div class="space-y-2">
-                        <h3 class="text-sm font-bold text-slate-800 flex items-center gap-1">👥 2. 雲端顧客填單購買清單 (即時更新)</h3>
-                        <div class="overflow-x-auto">
-                            <table class="w-full text-left text-xs border-collapse">
-                                <thead>
-                                    <tr class="border-b border-slate-200 text-slate-400 bg-slate-50 font-semibold">
-                                        <th class="p-2.5">填單時間</th>
-                                        <th class="p-2.5">買家名稱</th>
-                                        <th class="p-2.5">購買商品明細</th>
-                                        <th class="p-2.5 text-right">商品總金額</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="adminBuyersTable" class="divide-y divide-slate-100 text-slate-600">
-                                    <tr><td colspan="4" class="p-3 text-center text-slate-400">目前暫無填單紀錄。</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-
-            </div>
-        </div>
+        <p class="text-center text-xs text-slate-300"><a href="admin.html" class="hover:text-slate-500">團主後台</a></p>
 
     </div>
 
     <!-- 依序載入模組，順序不可調換 -->
+    <script src="api.js"></script>
     <script src="utils.js"></script>
     <script src="data.js"></script>
     <script src="cart.js"></script>
     <script src="search.js"></script>
     <script src="calc.js"></script>
     <script src="group-status.js"></script>
-    <script src="admin.js"></script>
     <script src="init.js"></script>
 </body>
 

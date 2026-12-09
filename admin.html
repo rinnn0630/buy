@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>⛄️ 團主後台</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+        body { background-color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; }
+        input, select, textarea { font-size: 16px; }
+        .stp button { width: 34px; height: 36px; font-weight: 700; font-size: 18px; }
+    </style>
+</head>
+
+<body class="min-h-screen pb-16">
+    <header class="bg-slate-800 text-white px-4 pt-4">
+        <div class="max-w-5xl mx-auto">
+            <div class="flex items-center gap-3 flex-wrap">
+                <h1 class="text-xl font-bold">⛄️ 團主後台</h1>
+                <span id="syncText" class="text-xs text-slate-300"></span>
+                <div class="ml-auto flex gap-2">
+                    <button id="reloadBtn" class="hidden text-xs bg-slate-700 hover:bg-slate-600 px-3 py-2 rounded-lg">🔄 重新整理</button>
+                    <a href="index.html" class="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-2 rounded-lg">回前台</a>
+                </div>
+            </div>
+            <nav id="tabs" class="flex gap-1.5 mt-3 overflow-x-auto"></nav>
+        </div>
+    </header>
+
+    <main id="app" class="max-w-5xl mx-auto px-4 py-6">
+        <div class="max-w-sm mx-auto mt-10 bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-3 text-center">
+            <p class="text-sm text-slate-500">🔑 請輸入後台密碼</p>
+            <form id="loginForm" class="flex gap-2">
+                <input type="password" id="pwd" class="flex-1 px-3 py-2 border border-slate-300 rounded-lg outline-none" autocomplete="current-password" aria-label="密碼">
+                <button class="bg-slate-800 text-white px-4 py-2 rounded-lg font-bold">登入</button>
+            </form>
+            <p id="loginErr" class="text-sm text-rose-500 hidden"></p>
+        </div>
+    </main>
+
+    <div id="ov" class="fixed inset-0 bg-slate-900/50 hidden items-start justify-center overflow-y-auto p-3 sm:p-8 z-20">
+        <div id="dlg" class="bg-white rounded-2xl w-full max-w-2xl p-5 shadow-xl"></div>
+    </div>
+    <div id="toast" class="fixed left-1/2 -translate-x-1/2 bottom-5 bg-slate-800 text-white px-4 py-2 rounded-xl text-sm font-bold opacity-0 transition-opacity pointer-events-none z-30"></div>
+
+    <script src="api.js"></script>
+    <script src="admin.js"></script>
+</body>
+
+</html>
