@@ -2,15 +2,6 @@
 async function initSystem() {
     const statusEl = document.getElementById('syncStatus');
 
-    // 運費計算機：讀試算表，失敗不影響下單和查詢
-    fetchShippingData().then(() => {
-        document.getElementById('calcDescText').innerText = "運費資料同步成功";
-        switchCalcMode('goods');
-    }).catch(err => {
-        console.error("運費資料讀取失敗：", err);
-        document.getElementById('calcDescText').innerText = "運費資料讀取失敗";
-    });
-
     try {
         const data = await api('publicData');
         publicGroups = data.groups || [];
@@ -18,6 +9,9 @@ async function initSystem() {
         renderCartGroups();
         renderGroupTable();
         renderNotice(data.notice || {});
+        loadShipping(data.shipping);
+        document.getElementById('calcDescText').innerText = shippingPrices.length ? "選品項和數量，估算二補運費" : "運費資料還沒設定";
+        switchCalcMode('goods');
 
         statusEl.className = "text-xs font-medium text-emerald-700";
         statusEl.innerText = "● 已連線";

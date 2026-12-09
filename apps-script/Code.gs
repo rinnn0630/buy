@@ -192,7 +192,7 @@ function publicData_() {
   const products = read_('products').map(productOut_).filter(function (p) { return openIds[p.gid]; });
   groups.sort(bySort_);
   products.sort(bySort_);
-  return { groups: groups, products: products, notice: notice_() };
+  return { groups: groups, products: products, notice: notice_(), shipping: shippingRates_() };
 }
 
 function submitOrder_(req) {
@@ -411,6 +411,29 @@ function setShipStatus_(req) {
     writeAll_('orders', orders);
     return {};
   });
+}
+
+// 二補計算機用的運費，讀「運費計算」分頁：
+//   A、B 欄：週邊品名、國際運費
+//   D、E 欄：週邊數量上限、日本國內運費（階梯）
+//   G、H、I 欄：專輯版本、日本國內運費、國際運費
+const SHIPPING_SHEET = '運費計算';
+function shippingRates_() {
+  const out = { goods: [], albums: [], steps: [] };
+  const sh = SpreadsheetApp.getActive().getSheetByName(SHIPPING_SHEET);
+  if (!sh || sh.getLastRow() < 1) return out;
+  const vals = sh.getRange(1, 1, sh.getLastRow(), Math.min(9, sh.getLastColumn())).getValues();
+  const txt = function (r, i) { return String(r[i] === undefined || r[i] === null ? '' : r[i]).trim(); };
+  vals.forEach(function (r) {
+    const a = txt(r, 0);
+    if (a && ['品名', '週邊品名'].indexOf(a) < 0) out.goods.push({ name: a, price: Math.round(num_(r[1])) });
+    const d = txt(r, 3);
+    if (d && ['週邊數量', '週邊數量上限'].indexOf(d) < 0 && isFinite(Number(d))) out.steps.push({ limit: Number(d) || 99999, fee: Math.round(num_(r[4])) });
+    const g = txt(r, 6);
+    if (g && g !== '專輯版本') out.albums.push({ name: g, price: Math.round(num_(r[7]) + num_(r[8])) });
+  });
+  out.steps.sort(function (x, y) { return x.limit - y.limit; });
+  return out;
 }
 
 function notice_() {

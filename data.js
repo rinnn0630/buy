@@ -1,61 +1,11 @@
-// 全域資料（二補計算機與換檔公告用，仍直接讀試算表的「運費計算」分頁）
+// 二補計算機的運費資料（由後端讀「運費計算」分頁後一起送來）
 let shippingPrices = [];
 let albumPrices = [];
 let japanStepPrices = [];
 let currentCalcMode = 'goods';
 
-const SPREADSHEET_ID = "1iRFTcgHfn75kGTYMPlIihpUg-wzNoIuKJUQUEM8AwK4";
-
-// ---- 讀取「運費計算」分頁（用舊版 JSON API，不加 headers=0） ----
-async function fetchShippingData() {
-    const SHIPPING_URL = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=out:json&sheet=運費計算`;
-    const response = await fetch(SHIPPING_URL);
-    const text = await response.text();
-    const jsonString = text.substring(text.indexOf('{'), text.lastIndexOf('}') + 1);
-    const data = JSON.parse(jsonString);
-
-    shippingPrices = [];
-    albumPrices = [];
-    japanStepPrices = [];
-
-
-    data.table.rows.forEach((row) => {
-        // A、B 欄：週邊與國際運費
-        if (row.c[0] && row.c[0].v !== null) {
-            const val = String(row.c[0].v).trim();
-            if (val !== "" && val !== "品名" && val !== "週邊品名") {
-                shippingPrices.push({
-                    name: val,
-                    price: row.c[1] && row.c[1].v !== null ? parseInt(row.c[1].v) : 0
-                });
-            }
-        }
-
-        // D、E 欄：日本國內運費階梯
-        if (row.c[3] && row.c[3].v !== null) {
-            const val = String(row.c[3].v).trim();
-            if (val !== "" && val !== "週邊數量" && val !== "週邊數量上限") {
-                japanStepPrices.push({
-                    limit: parseInt(row.c[3].v) || 99999,
-                    fee: row.c[4] && row.c[4].v !== null ? parseInt(row.c[4].v) : 0
-                });
-            }
-        }
-
-        // G、H、I 欄：專輯資料
-        if (row.c[6] && row.c[6].v !== null) {
-            const val = String(row.c[6].v).trim();
-            if (val !== "" && val !== "專輯版本") {
-                const albumName = val;
-                const domesticPrice = row.c[7] && row.c[7].v !== null ? parseInt(row.c[7].v) : 0;
-                const internationalPrice = row.c[8] && row.c[8].v !== null ? parseInt(row.c[8].v) : 0;
-                albumPrices.push({
-                    name: albumName,
-                    price: domesticPrice + internationalPrice
-                });
-            }
-        }
-    });
-
-    japanStepPrices.sort((a, b) => a.limit - b.limit);
+function loadShipping(s) {
+    shippingPrices = (s && s.goods) || [];
+    albumPrices = (s && s.albums) || [];
+    japanStepPrices = ((s && s.steps) || []).slice().sort((a, b) => a.limit - b.limit);
 }
