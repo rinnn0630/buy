@@ -1,151 +1,239 @@
-// 購物車：選商品 → 直接送出訂單（不用再到 Google 表單貼明細）
+// 購物車：可以跨團挑商品，最後一次送出（每個團各成立一筆訂單）
 let publicGroups = [];
 let publicProducts = [];
 
-function openGroups() {
-    return publicGroups.filter(g => g.open);
+const CART_KEY = 'rin_cart_v1';
+let cart = {};          // "團ID|商品ID|款式" → 數量
+let cartBuyer = '';
+let cartNoteText = '';
+
+function openGroups() { return publicGroups.filter(g => g.open); }
+function groupProducts(gid) { return publicProducts.filter(p => p.gid === gid); }
+
+/* ---------- 保存（關掉網頁再回來，購物車還在） ---------- */
+function saveCart() {
+    try { localStorage.setItem(CART_KEY, JSON.stringify({ cart, buyer: cartBuyer, note: cartNoteText })); } catch (e) { }
+}
+function loadCart() {
+    try {
+        const s = JSON.parse(localStorage.getItem(CART_KEY) || '{}');
+        cart = s.cart && typeof s.cart === 'object' ? s.cart : {};
+        cartBuyer = s.buyer || '';
+        cartNoteText = s.note || '';
+    } catch (e) { cart = {}; }
+}
+// 已經不開放下單的團、下架的商品，從購物車拿掉
+function pruneCart() {
+    const removed = [];
+    for (const k of Object.keys(cart)) {
+        const [gid, pid, variant] = splitKey(k);
+        const g = openGroups().find(x => x.id === gid);
+        const p = publicProducts.find(x => x.id === pid && x.gid === gid);
+        const okVariant = g && p && (!p.variants ? variant === '' : g.members.includes(variant));
+        if (!g || !p || !okVariant || !(cart[k] > 0)) { removed.push(k); delete cart[k]; }
+    }
+    if (removed.length) saveCart();
+    return removed.length;
+}
+const cartKey = (gid, pid, v) => gid + '|' + pid + '|' + v;
+function splitKey(k) {
+    const a = k.indexOf('|'), b = k.indexOf('|', a + 1);
+    return [k.slice(0, a), k.slice(a + 1, b), k.slice(b + 1)];
 }
 
-function groupProducts(gid) {
-    return publicProducts.filter(p => p.gid === gid);
+/* ---------- 購物車內容 ---------- */
+// 依團整理：[{ group, items:[{key,pid,name,variant,qty,price}], total }]
+function cartByGroup() {
+    const out = [];
+    for (const g of openGroups()) {
+        const order = groupProducts(g.id).map(p => p.id);
+        const items = Object.entries(cart).map(([k, qty]) => {
+            const [gid, pid, variant] = splitKey(k);
+            if (gid !== g.id || !qty) return null;
+            const p = publicProducts.find(x => x.id === pid);
+            return p ? { key: k, pid, name: p.name, variant, qty, price: p.price } : null;
+        }).filter(Boolean).sort((a, b) => (order.indexOf(a.pid) - order.indexOf(b.pid)) || (g.members.indexOf(a.variant) - g.members.indexOf(b.variant)));
+        if (items.length) out.push({ group: g, items, total: items.reduce((s, i) => s + i.qty * i.price, 0) });
+    }
+    return out;
 }
+function cartCount() { return Object.values(cart).reduce((s, q) => s + (q || 0), 0); }
+function cartTotal() { return cartByGroup().reduce((s, g) => s + g.total, 0); }
 
+/* ---------- 選團、商品卡片 ---------- */
 function renderCartGroups() {
+    loadCart();
+    const dropped = pruneCart();
     const select = document.getElementById('cartGroupSelect');
     const gs = openGroups();
     select.innerHTML = gs.length
         ? gs.map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')
         : `<option value="">目前沒有開放下單的團</option>`;
-    handleGroupChange();
+    document.getElementById('cartBuyerName').value = cartBuyer;
+    document.getElementById('cartNote').value = cartNoteText;
+    renderCartProducts();
+    renderCartBox();
+    if (dropped) showCartResult(`購物車裡有 ${dropped} 件商品的團已經結束收單，已自動移除。`, false);
 }
 
-let cartQty = {}; // "商品ID|款式" → 數量
-
 function handleGroupChange() {
-    cartQty = {};
     hideCartResult();
     renderCartProducts();
 }
 
-// 每個商品一張卡片；分成員的商品每個成員一個 −/＋，點一下就加一個
 function renderCartProducts() {
     const gid = document.getElementById('cartGroupSelect').value;
     const g = publicGroups.find(x => x.id === gid);
     const box = document.getElementById('cartRowsContainer');
-    document.getElementById('cartPanel').classList.toggle('hidden', !g);
     if (!g) {
         box.innerHTML = `<div class="bg-ice rounded-2xl p-5"><p class="font-bold">目前沒有收單中的團</p><p class="text-sm text-ink-soft mt-1">可以先看看下面的<a href="#groups" class="underline underline-offset-2">各團進度</a>，開團時會在這裡開放下單。</p></div>`;
-        calculateCartTotal();
         return;
     }
     const ps = groupProducts(gid);
     box.innerHTML = ps.length ? ps.map(p => {
         const vs = p.variants && g.members.length ? g.members : [''];
-        const sub = vs.reduce((s, v) => s + (cartQty[p.id + '|' + v] || 0), 0);
+        const sub = vs.reduce((s, v) => s + (cart[cartKey(gid, p.id, v)] || 0), 0);
         return `<div class="bg-white p-3.5 rounded-2xl border ${sub ? 'border-ink' : 'border-frost'}">
             <div class="flex justify-between items-baseline gap-2 mb-2.5">
                 <span class="font-bold">${esc(p.name)}</span>
                 <span class="text-sm tabular-nums text-ink-soft whitespace-nowrap">$${p.price}${sub ? ` <b class="text-ink">× ${sub}</b>` : ''}</span>
             </div>
-            <div class="flex flex-wrap gap-1.5">${vs.map(v => {
-                const k = p.id + '|' + v, q = cartQty[k] || 0;
-                return `<div class="flex items-center rounded-full border ${q ? 'border-ink bg-ink text-white' : 'border-frost bg-snow'}">
-                    ${v ? `<button type="button" data-k="${esc(k)}" data-d="1" class="pl-3.5 pr-1 py-2 text-sm whitespace-nowrap">${esc(v)}</button>` : ''}
-                    ${q || !v ? `<button type="button" data-k="${esc(k)}" data-d="-1" class="w-8 h-9 font-bold opacity-70" aria-label="減少">−</button><span class="min-w-5 text-center font-bold tabular-nums">${q}</span>` : ''}
-                    <button type="button" data-k="${esc(k)}" data-d="1" class="w-9 h-9 font-bold" aria-label="增加">＋</button>
-                </div>`;
-            }).join('')}</div>
+            <div class="flex flex-wrap gap-1.5">${vs.map(v => stepper(cartKey(gid, p.id, v), v)).join('')}</div>
         </div>`;
     }).join('') : `<p class="text-sm text-ink-soft py-4">這個團還沒有上架商品，晚點再來看看。</p>`;
-    calculateCartTotal();
+}
+
+function stepper(k, label) {
+    const q = cart[k] || 0;
+    return `<div class="flex items-center rounded-full border ${q ? 'border-ink bg-ink text-white' : 'border-frost bg-snow'}">
+        ${label ? `<button type="button" data-k="${esc(k)}" data-d="1" class="pl-3.5 pr-1 py-2 text-sm whitespace-nowrap">${esc(label)}</button>` : ''}
+        ${q || !label ? `<button type="button" data-k="${esc(k)}" data-d="-1" class="w-8 h-9 font-bold opacity-70" aria-label="減少">−</button><span class="min-w-5 text-center font-bold tabular-nums">${q}</span>` : ''}
+        <button type="button" data-k="${esc(k)}" data-d="1" class="w-9 h-9 font-bold" aria-label="增加">＋</button>
+    </div>`;
 }
 
 function cartStep(k, d) {
-    cartQty[k] = Math.max(0, Math.min(99, (cartQty[k] || 0) + d));
-    if (!cartQty[k]) delete cartQty[k];
+    cart[k] = Math.max(0, Math.min(99, (cart[k] || 0) + d));
+    if (!cart[k]) delete cart[k];
+    saveCart();
     hideCartResult();
     renderCartProducts();
+    renderCartBox();
 }
 
-function readCart() {
-    const items = [];
-    for (const [k, qty] of Object.entries(cartQty)) {
-        const i = k.indexOf('|');
-        const p = publicProducts.find(x => x.id === k.slice(0, i));
-        if (p && qty) items.push({ pid: p.id, variant: k.slice(i + 1), qty, name: p.name, price: p.price });
-    }
-    const order = publicProducts.map(p => p.id);
-    items.sort((a, b) => order.indexOf(a.pid) - order.indexOf(b.pid));
-    return { items, problems: [] };
-}
-
-function calculateCartTotal() {
-    const { items } = readCart();
-    const total = items.reduce((s, i) => s + i.qty * i.price, 0);
+/* ---------- 購物車區塊＋底部購物車列 ---------- */
+function renderCartBox() {
+    const groups = cartByGroup();
+    const n = cartCount(), total = cartTotal();
+    const list = document.getElementById('cartList');
+    list.innerHTML = groups.length ? groups.map(({ group, items, total }) => `
+        <div class="bg-white/5 rounded-xl p-3">
+            <div class="flex justify-between items-baseline gap-2 mb-2">
+                <span class="font-bold">${esc(group.name)}</span>
+                <span class="text-sm tabular-nums text-white/70">${money(total)}</span>
+            </div>
+            <ul class="space-y-1.5">${items.map(i => `
+                <li class="flex items-center gap-2">
+                    <span class="flex-1 min-w-0 text-sm">${esc(i.name)}${i.variant ? ` <span class="text-white/70">${esc(i.variant)}</span>` : ''}</span>
+                    <span class="flex items-center rounded-full bg-white/10 shrink-0">
+                        <button type="button" data-k="${esc(i.key)}" data-d="-1" class="w-8 h-8 font-bold" aria-label="減少">−</button>
+                        <span class="min-w-5 text-center font-bold tabular-nums text-sm">${i.qty}</span>
+                        <button type="button" data-k="${esc(i.key)}" data-d="1" class="w-8 h-8 font-bold" aria-label="增加">＋</button>
+                    </span>
+                    <span class="w-16 text-right text-sm tabular-nums shrink-0">${money(i.qty * i.price).replace('NT$ ', '$')}</span>
+                </li>`).join('')}</ul>
+        </div>`).join('') : `<p class="text-sm text-white/70 py-2">購物車是空的。在上面點成員名字或＋，就會加進來。</p>`;
     document.getElementById('cartTotalPay').innerText = money(total);
+    document.getElementById('cartCountText').innerText = n ? `${n} 件${groups.length > 1 ? `・${groups.length} 個團` : ''}` : '';
+    document.getElementById('cartClearBtn').classList.toggle('hidden', !n);
+    const btn = document.getElementById('cartSubmitBtn');
+    btn.disabled = !n;
+    btn.innerText = groups.length > 1 ? `送出 ${groups.length} 個團的訂單` : '送出訂單';
+    // 底部購物車列
+    document.getElementById('cartBarCount').innerText = `${n} 件`;
+    document.getElementById('cartBarTotal').innerText = money(total);
+    updateCartBar();
 }
 
-function cartText(items) {
-    const g = publicGroups.find(x => x.id === document.getElementById('cartGroupSelect').value);
-    const buyer = document.getElementById('cartBuyerName').value.trim() || '買家';
-    const total = items.reduce((s, i) => s + i.qty * i.price, 0);
-    return `【⛄️ 燐的代購系統 - 訂單明細】\n跟團團名：${g ? g.name : ''}\n買家名稱：${buyer}\n-------------------------\n`
-        + groupLines(items).map(g => g.parts.length && !g.plain ? `🔹 ${g.name}$${g.price}：${g.parts.join('、')}` : `🔹 ${g.name} x ${g.qty} ($${g.price}/件)`).join('\n')
-        + `\n-------------------------\n💵 商品總金額：${money(total)}\n※ 此金額不包含後續二補的國內外運費。`;
+let cartBoxVisible = false;
+function updateCartBar() {
+    const show = cartCount() > 0 && !cartBoxVisible;
+    document.getElementById('cartBar').classList.toggle('hidden', !show);
+    document.body.style.paddingBottom = show ? '76px' : '';
+}
+try {
+    new IntersectionObserver(es => { cartBoxVisible = es[0].isIntersecting; updateCartBar(); }, { threshold: 0.15 })
+        .observe(document.getElementById('cartBox'));
+} catch (e) { }
+
+function clearCart() {
+    const btn = document.getElementById('cartClearBtn');
+    if (!btn.dataset.sure) { btn.dataset.sure = '1'; btn.innerText = '確定清空？'; setTimeout(() => { delete btn.dataset.sure; btn.innerText = '清空'; }, 3000); return; }
+    cart = {}; saveCart(); delete btn.dataset.sure; btn.innerText = '清空';
+    renderCartProducts(); renderCartBox();
 }
 
+/* ---------- 訊息 ---------- */
 function showCartResult(html, ok) {
     const el = document.getElementById('cartResult');
     el.className = 'mt-3 p-4 rounded-xl text-sm font-medium ' + (ok ? 'bg-emerald-50 text-emerald-900' : 'bg-rose-50 text-rose-800');
     el.innerHTML = html;
 }
-
 function hideCartResult() {
     const el = document.getElementById('cartResult');
     if (el) { el.className = 'hidden'; el.innerHTML = ''; }
 }
 
+/* ---------- 複製明細（私訊用，後台可以直接貼上解析） ---------- */
+function cartText() {
+    const buyer = document.getElementById('cartBuyerName').value.trim() || '買家';
+    return `【⛄️ 燐的代購 - 訂單明細】\n買家名稱：${buyer}\n` + cartByGroup().map(({ group, items, total }) =>
+        `\n📍 ${group.name}\n` + groupLines(items).map(g => g.parts.length && !g.plain ? `🔹 ${g.name}$${g.price}：${g.parts.join('、')}` : `🔹 ${g.name} x ${g.qty} ($${g.price}/件)`).join('\n') + `\n小計：${money(total)}`
+    ).join('\n') + `\n-------------------------\n💵 商品總金額：${money(cartTotal())}\n※ 不包含後續二補的國內外運費。`;
+}
 async function copyCartDetails() {
-    const { items } = readCart();
-    if (!items.length) { showCartResult('請先選擇要購買的商品', false); return; }
-    try {
-        await navigator.clipboard.writeText(cartText(items));
-        showCartResult('已複製訂單明細', true);
-    } catch (e) {
-        showCartResult('複製失敗，請手動選取：<pre class="whitespace-pre-wrap mt-2 text-slate-700">' + esc(cartText(items)) + '</pre>', false);
-    }
+    if (!cartCount()) { showCartResult('購物車是空的', false); return; }
+    try { await navigator.clipboard.writeText(cartText()); showCartResult('已複製訂單明細', true); }
+    catch (e) { showCartResult('複製失敗，請手動選取：<pre class="whitespace-pre-wrap mt-2 text-slate-700">' + esc(cartText()) + '</pre>', false); }
 }
 
+/* ---------- 送出：每個團各送一筆 ---------- */
 async function submitCart() {
     const buyer = document.getElementById('cartBuyerName').value.trim();
-    const gid = document.getElementById('cartGroupSelect').value;
     const note = document.getElementById('cartNote').value.trim();
-    const { items, problems } = readCart();
-    if (!buyer) { showCartResult('請先填寫您的名稱（FB 用戶名稱）', false); document.getElementById('cartBuyerName').focus(); return; }
-    if (!gid) { showCartResult('目前沒有開放下單的團', false); return; }
-    if (!items.length) { showCartResult('請先選擇要購買的商品', false); return; }
-    if (problems.length) { showCartResult('請幫這些商品選款式：' + esc([...new Set(problems)].join('、')), false); return; }
+    const groups = cartByGroup();
+    if (!buyer) { showCartResult('請先填寫你的名稱（FB 用戶名稱）', false); document.getElementById('cartBuyerName').focus(); return; }
+    if (!groups.length) { showCartResult('購物車是空的', false); return; }
 
     const btn = document.getElementById('cartSubmitBtn');
     btn.disabled = true;
-    btn.innerText = '送出中…';
-    try {
-        await api('submitOrder', { gid, buyer, note, items: items.map(({ pid, variant, qty }) => ({ pid, variant, qty })) });
-        const total = items.reduce((s, i) => s + i.qty * i.price, 0);
-        showCartResult(`訂單已送出，商品金額 ${money(total)}<br><span class="text-xs font-normal">狀態會先顯示「待確認」，團主確認數量後會通知匯款。之後可以在下方「查詢我的訂單」輸入名稱查看進度。</span>`, true);
-        cartQty = {};
-        document.getElementById('cartNote').value = '';
-        renderCartProducts();
-        document.getElementById('buyerInput').value = buyer;
-    } catch (e) {
-        showCartResult('送出失敗：' + esc(e.message), false);
-    } finally {
-        btn.disabled = false;
-        btn.innerText = '送出訂單';
+    const done = [], failed = [];
+    for (const [i, { group, items, total }] of groups.entries()) {
+        btn.innerText = groups.length > 1 ? `送出中…（${i + 1}/${groups.length}）` : '送出中…';
+        try {
+            await api('submitOrder', { gid: group.id, buyer, note, items: items.map(({ pid, variant, qty }) => ({ pid, variant, qty })) });
+            items.forEach(it => delete cart[it.key]);
+            done.push(`${esc(group.name)} ${money(total)}`);
+        } catch (e) {
+            failed.push(`${esc(group.name)}：${esc(e.message)}`);
+        }
     }
+    if (!failed.length) { cartNoteText = ''; document.getElementById('cartNote').value = ''; }
+    saveCart();
+    renderCartProducts();
+    renderCartBox();
+    document.getElementById('buyerInput').value = buyer;
+    showCartResult(
+        (done.length ? `訂單已送出：${done.join('、')}<br><span class="text-xs font-normal">狀態會先顯示「待確認」，團主確認數量後會通知匯款，之後可以在「查詢我的訂單」看進度。</span>` : '')
+        + (failed.length ? `<div class="${done.length ? 'mt-2 ' : ''}text-rose-800">沒有送出：${failed.join('；')}。這些商品還留在購物車，可以稍後再送一次。</div>` : ''),
+        !failed.length);
+    document.getElementById('cartResult').scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 
-document.getElementById('cartRowsContainer').addEventListener('click', e => {
+/* ---------- 事件 ---------- */
+document.getElementById('order').addEventListener('click', e => {
     const b = e.target.closest('button[data-k]');
     if (b) cartStep(b.dataset.k, +b.dataset.d);
 });
+document.getElementById('cartBuyerName').addEventListener('input', e => { cartBuyer = e.target.value.trim(); saveCart(); });
+document.getElementById('cartNote').addEventListener('input', e => { cartNoteText = e.target.value; saveCart(); });
