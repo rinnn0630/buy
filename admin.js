@@ -6,7 +6,7 @@ const PRESETS = {
 };
 const S = {
     pwd: '', data: null, gid: null, view: 'orders', filter: '全部', skipPending: false,
-    sel: new Set(), cust: '', edit: null, pdraft: null
+    sel: new Set(), cust: '', edit: null, pdraft: null, whdraft: null
 };
 let draft = null;
 
@@ -91,11 +91,13 @@ function render() {
         + tab('__cust', '👥 客人總覽')
         + tab('__people', '📇 客人資料')
         + tab('__notice', '📢 公告')
+        + tab('__wh', '🏠 倉庫地址')
         + (gs.some(g => g.status === '已結團') ? `<select data-act="closedpick" class="shrink-0 ml-1 my-1 text-sm bg-slate-700 text-slate-200 rounded-lg px-2" aria-label="已結團"><option value="">已結團…</option>${gs.filter(g => g.status === '已結團').map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select>` : '');
     $('#reloadBtn').classList.remove('hidden');
     const app = $('#app');
     if (S.gid === '__cust') { app.innerHTML = custView(); return; }
     if (S.gid === '__notice') { app.innerHTML = noticeView(); return; }
+    if (S.gid === '__wh') { app.innerHTML = warehouseView(); return; }
     if (S.gid === '__people') { app.innerHTML = peopleView(); return; }
     const g = G();
     if (!g) {
@@ -245,14 +247,20 @@ function purchaseView(g) {
     const itemRow = (it, i) => {
         const p = prods.find(x => x.id === it.pid) || prods[0];
         const vs = p && p.variants ? optionsOf(p, g) : [];
-        return `<div data-prow class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_76px_auto] gap-2 items-center bg-slate-50 rounded-xl p-2">
-            <select data-f="pid" data-pd="pid" data-i="${i}" class="${INPUT} w-full min-w-0" aria-label="商品">${prods.map(x => `<option value="${esc(x.id)}" ${p && x.id === p.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
-            ${vs.length ? `<select data-f="variant" class="${INPUT} w-full min-w-0" aria-label="款式">${vs.map(v => `<option ${v === it.variant ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>` : `<span class="text-xs text-slate-400 px-2">無款式</span>`}
-            <input data-f="qty" type="number" min="1" inputmode="numeric" value="${esc(it.qty)}" class="${INPUT} w-full" aria-label="數量">
-            <button data-act="pdelitem" data-i="${i}" class="${B_DANGER} py-1 px-2" aria-label="移除">✕</button>
+        // 手機上商品名稱整行顯示，款式／數量／刪除放第二行
+        return `<div data-prow class="bg-slate-50 rounded-xl p-2.5 space-y-2">
+            <select data-f="pid" data-pd="pid" data-i="${i}" class="${INPUT} w-full" aria-label="商品">${prods.map(x => `<option value="${esc(x.id)}" ${p && x.id === p.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+            <div class="flex gap-2 items-center">
+                ${vs.length ? `<select data-f="variant" class="${INPUT} flex-1 min-w-0" aria-label="款式">${vs.map(v => `<option ${v === it.variant ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>` : `<span class="flex-1 text-xs text-slate-400">無款式</span>`}
+                <span class="text-xs text-slate-500">數量</span>
+                <input data-f="qty" type="number" min="1" inputmode="numeric" value="${esc(it.qty)}" class="${INPUT} w-20" aria-label="數量">
+                <button data-act="pdelitem" data-i="${i}" class="${B_DANGER} py-1 px-2" aria-label="移除">✕</button>
+            </div>
         </div>`;
     };
+    const wh = (S.data.warehouses || []).find(w => w.id === g.warehouseId);
     return `
+    <div class="text-sm bg-indigo-50 rounded-xl px-3 py-2 mb-3">寄送倉庫：${wh ? `<b>${esc(wh.name)}</b>${wh.forwarder ? `（${esc(wh.forwarder)}）` : ''}` : '<span class="text-amber-700">未設定，到「團的設定」選一個</span>'}</div>
     <div class="bg-white rounded-2xl border border-slate-200 p-4 mb-4 space-y-3">
         <div class="text-sm font-bold">${editing ? '修改下單單' : '新增下單單'}</div>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -269,8 +277,10 @@ function purchaseView(g) {
         </div>
         <div class="space-y-2">
             <div class="text-xs text-slate-500">訂單截圖（選填）</div>
-            <input id="pshot" type="file" accept="image/*" class="text-sm">
-            <div class="text-xs text-slate-500">${dr.shot ? '已選好新截圖（儲存後會換上）' : dr.hasShot ? '這張單已有截圖；選新的就會換掉' : '還沒有截圖'}</div>
+            <div class="flex flex-wrap items-center gap-3">
+                <label class="${B_GHOST} cursor-pointer">📷 選擇截圖<input id="pshot" type="file" accept="image/*" class="sr-only"></label>
+                ${dr.shot ? `<img src="${dr.shot}" alt="新截圖預覽" class="h-16 rounded-md border border-slate-200">` : dr.hasShot ? `<span class="text-xs text-slate-500">這張單已有截圖，選新的就會換掉</span>` : `<span class="text-xs text-slate-400">還沒有截圖</span>`}
+            </div>
         </div>
         <div class="flex gap-2">
             <button data-act="savepurchase" class="${B_MAIN}">${editing ? '儲存修改' : '新增這張單'}</button>
@@ -303,6 +313,44 @@ function purchaseView(g) {
         </article>`).join('')}</div>` : `<div class="text-center text-slate-400 bg-white border-2 border-dashed border-slate-200 rounded-2xl p-6">還沒有下單單</div>`}`;
 }
 
+/* ---------- 倉庫地址（集運倉庫的轉運資料） ---------- */
+function warehouseView() {
+    const list = S.data.warehouses || [], dr = S.whdraft || {};
+    const inp = (k, label, ph, tag) => `<label class="block"><span class="text-sm font-bold">${label}</span>${tag === 'textarea'
+        ? `<textarea id="wh_${k}" rows="3" placeholder="${ph}" class="${INPUT} w-full mt-1">${esc(dr[k] || '')}</textarea>`
+        : `<input id="wh_${k}" value="${esc(dr[k] || '')}" placeholder="${ph}" class="${INPUT} w-full mt-1">`}</label>`;
+    return `<div class="max-w-2xl mx-auto space-y-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+            <div class="font-bold text-sm">${dr.id ? '編輯倉庫' : '新增倉庫'}</div>
+            <p class="text-xs text-slate-500">存各個集運倉庫的轉運地址。團的設定裡選「寄送倉庫」，就能在那個團的下單頁看到。只給你自己看，不會出現在前台。</p>
+            ${inp('name', '倉庫名稱（必填）', '例：Tenso 倉庫 A')}
+            ${inp('forwarder', '集運公司', '例：某某集運')}
+            ${inp('address', '轉運地址', '完整地址（含收件人、郵遞區號）', 'textarea')}
+            ${inp('phone', '電話', '例：0900-000-000')}
+            ${inp('note', '備註', '例：寄件人要寫客人名字')}
+            <div class="flex gap-2">
+                <button data-act="whsave" class="${B_MAIN}">${dr.id ? '儲存修改' : '新增倉庫'}</button>
+                ${dr.id ? `<button data-act="whcancel" class="${B_GHOST}">取消</button>` : ''}
+            </div>
+        </div>
+        ${list.length ? list.map(w => {
+            const gs = S.data.groups.filter(g => g.warehouseId === w.id).map(g => g.name);
+            return `<article class="bg-white rounded-2xl border border-slate-200 p-4 space-y-2">
+                <div class="flex flex-wrap justify-between gap-2 items-baseline"><b>${esc(w.name)}</b>${w.forwarder ? `<span class="text-sm text-slate-500">${esc(w.forwarder)}</span>` : ''}</div>
+                ${w.address ? `<div class="text-sm whitespace-pre-wrap">${esc(w.address)}</div>` : ''}
+                ${w.phone ? `<div class="text-sm">電話：${esc(w.phone)}</div>` : ''}
+                ${w.note ? `<div class="text-xs text-slate-500">${esc(w.note)}</div>` : ''}
+                <div class="text-xs text-slate-500">使用這個倉庫的團：${gs.length ? esc(gs.join('、')) : '（還沒有）'}</div>
+                <div class="flex flex-wrap gap-2 pt-1">
+                    <button data-act="whcopy" data-copytext="${esc([w.name, w.forwarder, w.address, w.phone].filter(Boolean).join('\n'))}" class="${B_GHOST} py-1">複製地址</button>
+                    <button data-act="whedit" data-id="${esc(w.id)}" class="${B_GHOST} py-1">編輯</button>
+                    <button data-act="whdel" data-id="${esc(w.id)}" class="${B_DANGER} py-1">刪除</button>
+                </div>
+            </article>`;
+        }).join('') : `<div class="text-center text-slate-400 bg-white border-2 border-dashed border-slate-200 rounded-2xl p-6">還沒有倉庫，用上面的表單新增</div>`}
+    </div>`;
+}
+
 function tallyView(g) {
     const rows = tally(g);
     const sortV = v => [...g.members.filter(m => v[m]), ...Object.keys(v).filter(m => !g.members.includes(m))];
@@ -331,6 +379,7 @@ function setupView(g) {
             <label class="flex items-center gap-2 text-sm font-bold sm:mt-7"><input type="checkbox" data-ef="open" ${e.open ? 'checked' : ''} class="w-5 h-5 accent-teal-600"> 前台開放下單</label>
         </div>
         ${f('二補說明（前台顯示）', `<input data-ef="shipNote" value="${esc(e.shipNote)}" placeholder="例：日本國內 第1~3樣 $15/1" class="${INPUT} w-full">`)}
+        ${f('寄送倉庫（地址在「🏠 倉庫地址」）', `<select data-ef="warehouseId" class="${INPUT} w-full"><option value="">未設定</option>${(S.data.warehouses || []).map(w => `<option value="${esc(w.id)}" ${w.id === e.warehouseId ? 'selected' : ''}>${esc(w.name)}${w.forwarder ? '（' + esc(w.forwarder) + '）' : ''}</option>`).join('')}</select>`)}
         <div class="space-y-1">
             <span class="text-sm font-bold text-slate-700">成員 / 款式</span>
             <p class="text-xs text-slate-500">勾了「分成員」的商品，客人下單時要選這些款式。用逗號分隔。</p>
@@ -740,6 +789,24 @@ document.addEventListener('click', async e => {
             S.data.purchases = r.purchases;
             S.pdraft = { channel: purchase.channel, date: purchase.date, items: [] };
             toast(d.id ? '已修改' : '已新增下單單'); render();
+        } catch (e) { }
+        return;
+    }
+    if (a === 'whsave') {
+        const v = k => $('#wh_' + k).value.trim();
+        const warehouse = { id: S.whdraft && S.whdraft.id, name: v('name'), forwarder: v('forwarder'), address: v('address'), phone: v('phone'), note: v('note') };
+        try { const r = await call('saveWarehouse', { warehouse }); S.data.warehouses = r.warehouses; S.whdraft = null; toast('已儲存倉庫'); render(); } catch (e) { }
+        return;
+    }
+    if (a === 'whedit') { const w = S.data.warehouses.find(x => x.id === d.id); if (w) { S.whdraft = { ...w }; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); } return; }
+    if (a === 'whcancel') { S.whdraft = null; render(); return; }
+    if (a === 'whdel') {
+        const gs = S.data.groups.filter(g => g.warehouseId === d.id).length;
+        if (!confirm(`刪除這個倉庫？${gs ? `（有 ${gs} 個團正在用，會改成未設定）` : ''}`)) return;
+        try {
+            const r = await call('deleteWarehouse', { id: d.id });
+            S.data.warehouses = r.warehouses; S.data.groups.forEach(g => { if (g.warehouseId === d.id) g.warehouseId = ''; });
+            toast('已刪除'); render();
         } catch (e) { }
         return;
     }

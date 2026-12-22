@@ -19,7 +19,9 @@ const GROUP_STATUSES = ['開團中', '待下單', '已下單', '運送中', '已
 const SHIP_STATUSES = ['', '待付', '已付']; // 二補：空白＝還沒通知
 
 const SHEETS = {
-  groups:   { name: '系統_團',   cols: ['團ID', '團名', '狀態', '運回時間', '二補說明', '開放下單', '成員', '排序', '建立時間'] },
+  groups:   { name: '系統_團',   cols: ['團ID', '團名', '狀態', '運回時間', '二補說明', '開放下單', '成員', '排序', '建立時間', '倉庫ID'] },
+  // 集運倉庫的轉運地址（只給後台看，不會出現在前台）
+  warehouses: { name: '系統_倉庫', cols: ['倉庫ID', '名稱', '集運公司', '地址', '電話', '備註'] },
   products: { name: '系統_商品', cols: ['商品ID', '團ID', '品名', '定價', '國際運費', '分成員', '排序', '自訂選項'] },
   orders:   { name: '系統_訂單', cols: ['訂單ID', '團ID', '團名', '買家名', '狀態', '運費調整', '備註', '建立時間', '更新時間', '二補狀態'] },
   items:    { name: '系統_明細', cols: ['訂單ID', '商品ID', '團名', '買家名', '品名', '款式', '數量', '單價', '小計'] },
@@ -43,6 +45,8 @@ function setup() {
     sh.getRange(1, 1, 1, def.cols.length).setValues([def.cols]).setFontWeight('bold');
     sh.setFrozenRows(1);
   });
+  // 建立截圖資料夾；第一次執行 setup() 時 Google 會要求授權雲端硬碟
+  shotFolder_();
   if (ADMIN_PASSWORD_INIT && ADMIN_PASSWORD_INIT !== '請改成你的密碼') {
     PropertiesService.getScriptProperties().setProperty('ADMIN_PASSWORD', String(ADMIN_PASSWORD_INIT));
   } else {
@@ -82,6 +86,8 @@ function handle_(req) {
       savePurchase: savePurchase_,
       deletePurchase: deletePurchase_,
       purchaseImage: purchaseImage_,
+      saveWarehouse: saveWarehouse_,
+      deleteWarehouse: deleteWarehouse_,
     };
     if (pub[action]) return json_(Object.assign({ ok: true }, pub[action](req)));
     if (admin[action]) {
@@ -112,7 +118,7 @@ function checkAdmin_(pwd) {
 function sheet_(key) {
   const def = SHEETS[key];
   let sh = SpreadsheetApp.getActive().getSheetByName(def.name);
-  if (!sh && (key === 'settings' || key === 'purchaseOrders' || key === 'purchaseItems')) sh = SpreadsheetApp.getActive().insertSheet(def.name);
+  if (!sh && (key === 'settings' || key === 'purchaseOrders' || key === 'purchaseItems' || key === 'warehouses')) sh = SpreadsheetApp.getActive().insertSheet(def.name);
   if (!sh) throw new Error('找不到分頁「' + def.name + '」，請先在 Apps Script 執行 setup()');
   // 新版本加了欄位時，自動補上標題列
   const head = sh.getRange(1, 1, 1, def.cols.length).getValues()[0];
@@ -168,7 +174,7 @@ function groupOut_(g) {
   return {
     id: String(g['團ID']), name: String(g['團名']), status: String(g['狀態'] || ''),
     eta: String(g['運回時間'] || ''), shipNote: String(g['二補說明'] || ''),
-    open: bool_(g['開放下單']), members: members_(g), sort: num_(g['排序']),
+    open: bool_(g['開放下單']), members: members_(g), sort: num_(g['排序']), warehouseId: String(g['倉庫ID'] || ''),
     createdAt: g['建立時間'] ? new Date(g['建立時間']).getTime() : 0,
   };
 }
@@ -386,6 +392,37 @@ function purchaseImage_(req) {
   return { data: 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()) };
 }
 
+function warehouseOut_(r) {
+  return { id: String(r['倉庫ID']), name: String(r['名稱'] || ''), forwarder: String(r['集運公司'] || ''),
+    address: String(r['地址'] || ''), phone: String(r['電話'] || ''), note: String(r['備註'] || '') };
+}
+function saveWarehouse_(req) {
+  const w = req.warehouse || {};
+  const name = str_(w.name, 60);
+  if (!name) throw new Error('請填倉庫名稱');
+  return withLock_(function () {
+    const rows = read_('warehouses');
+    const id = w.id ? String(w.id) : newId_('W');
+    let row = rows.filter(function (r) { return String(r['倉庫ID']) === id; })[0];
+    if (!row) { row = { '倉庫ID': id }; rows.push(row); }
+    row['名稱'] = name; row['集運公司'] = str_(w.forwarder, 60); row['地址'] = str_(w.address, 300);
+    row['電話'] = str_(w.phone, 40); row['備註'] = str_(w.note, 300);
+    writeAll_('warehouses', rows);
+    return { warehouses: read_('warehouses').map(warehouseOut_) };
+  });
+}
+function deleteWarehouse_(req) {
+  const id = String(req.id || '');
+  return withLock_(function () {
+    writeAll_('warehouses', read_('warehouses').filter(function (r) { return String(r['倉庫ID']) !== id; }));
+    // 用這個倉庫的團，改成未設定
+    const groups = read_('groups');
+    groups.forEach(function (g) { if (String(g['倉庫ID'] || '') === id) g['倉庫ID'] = ''; });
+    writeAll_('groups', groups);
+    return { warehouses: read_('warehouses').map(warehouseOut_) };
+  });
+}
+
 function adminData_() {
   return {
     groups: read_('groups').map(groupOut_).sort(bySort_),
@@ -395,6 +432,7 @@ function adminData_() {
     orderStatuses: ORDER_STATUSES, groupStatuses: GROUP_STATUSES, shipStatuses: SHIP_STATUSES, notice: notice_(),
     customers: customers_(),
     purchases: purchasesOut_(),
+    warehouses: read_('warehouses').map(warehouseOut_),
   };
 }
 
@@ -414,6 +452,7 @@ function saveGroup_(req) {
     row['開放下單'] = !!g.open;
     row['成員'] = (Array.isArray(g.members) ? g.members : []).map(function (m) { return str_(m, 40); }).filter(String).join(',');
     row['排序'] = num_(g.sort);
+    if (g.warehouseId !== undefined) row['倉庫ID'] = str_(g.warehouseId, 40);
     writeAll_('groups', groups);
 
     if (Array.isArray(req.products)) {
