@@ -260,7 +260,7 @@ function purchaseView(g) {
     };
     const wh = (S.data.warehouses || []).find(w => w.id === g.warehouseId);
     return `
-    <div class="text-sm bg-indigo-50 rounded-xl px-3 py-2 mb-3">寄送倉庫：${wh ? `<b>${esc(wh.name)}</b>${wh.forwarder ? `（${esc(wh.forwarder)}）` : ''}` : '<span class="text-amber-700">未設定，到「團的設定」選一個</span>'}</div>
+    <div class="text-sm bg-indigo-50 rounded-xl px-3 py-2 mb-3">寄送倉庫：${wh ? `<b>${esc(wh.name)}</b>` : '<span class="text-amber-700">未設定，到「團的設定」選一個</span>'}</div>
     <div class="bg-white rounded-2xl border border-slate-200 p-4 mb-4 space-y-3">
         <div class="text-sm font-bold">${editing ? '修改下單單' : '新增下單單'}</div>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -324,7 +324,6 @@ function warehouseView() {
             <div class="font-bold text-sm">${dr.id ? '編輯倉庫' : '新增倉庫'}</div>
             <p class="text-xs text-slate-500">存各個集運倉庫的轉運地址。團的設定裡選「寄送倉庫」，就能在那個團的下單頁看到。只給你自己看，不會出現在前台。</p>
             ${inp('name', '倉庫名稱（必填）', '例：Tenso 倉庫 A')}
-            ${inp('forwarder', '集運公司', '例：某某集運')}
             ${inp('zip', '郵遞區號', '例：100-0001')}
             ${inp('address', '轉運地址', '完整地址（含收件人）', 'textarea')}
             ${inp('phone', '電話', '例：0900-000-000')}
@@ -337,13 +336,13 @@ function warehouseView() {
         ${list.length ? list.map(w => {
             const gs = S.data.groups.filter(g => g.warehouseId === w.id).map(g => g.name);
             return `<article class="bg-white rounded-2xl border border-slate-200 p-4 space-y-2">
-                <div class="flex flex-wrap justify-between gap-2 items-baseline"><b>${esc(w.name)}</b>${w.forwarder ? `<span class="text-sm text-slate-500">${esc(w.forwarder)}</span>` : ''}</div>
+                <div><b>${esc(w.name)}</b></div>
                 ${w.address || w.zip ? `<div class="text-sm whitespace-pre-wrap">${w.zip ? `〒${esc(w.zip)} ` : ''}${esc(w.address)}</div>` : ''}
                 ${w.phone ? `<div class="text-sm">電話：${esc(w.phone)}</div>` : ''}
                 ${w.note ? `<div class="text-xs text-slate-500">${esc(w.note)}</div>` : ''}
                 <div class="text-xs text-slate-500">使用這個倉庫的團：${gs.length ? esc(gs.join('、')) : '（還沒有）'}</div>
                 <div class="flex flex-wrap gap-2 pt-1">
-                    <button data-act="whcopy" data-copytext="${esc([w.name, w.forwarder, (w.zip ? '〒' + w.zip + ' ' : '') + w.address, w.phone].filter(Boolean).join('\n'))}" class="${B_GHOST} py-1">複製地址</button>
+                    <button data-act="whcopy" data-copytext="${esc([w.name, (w.zip ? '〒' + w.zip + ' ' : '') + w.address, w.phone].filter(Boolean).join('\n'))}" class="${B_GHOST} py-1">複製地址</button>
                     <button data-act="whedit" data-id="${esc(w.id)}" class="${B_GHOST} py-1">編輯</button>
                     <button data-act="whdel" data-id="${esc(w.id)}" class="${B_DANGER} py-1">刪除</button>
                 </div>
@@ -380,7 +379,7 @@ function setupView(g) {
             <label class="flex items-center gap-2 text-sm font-bold sm:mt-7"><input type="checkbox" data-ef="open" ${e.open ? 'checked' : ''} class="w-5 h-5 accent-teal-600"> 前台開放下單</label>
         </div>
         ${f('二補說明（前台顯示）', `<input data-ef="shipNote" value="${esc(e.shipNote)}" placeholder="例：日本國內 第1~3樣 $15/1" class="${INPUT} w-full">`)}
-        ${f('寄送倉庫（地址在「🏠 倉庫地址」）', `<select data-ef="warehouseId" class="${INPUT} w-full"><option value="">未設定</option>${(S.data.warehouses || []).map(w => `<option value="${esc(w.id)}" ${w.id === e.warehouseId ? 'selected' : ''}>${esc(w.name)}${w.forwarder ? '（' + esc(w.forwarder) + '）' : ''}</option>`).join('')}</select>`)}
+        ${f('寄送倉庫（地址在「🏠 倉庫地址」）', `<select data-ef="warehouseId" class="${INPUT} w-full"><option value="">未設定</option>${(S.data.warehouses || []).map(w => `<option value="${esc(w.id)}" ${w.id === e.warehouseId ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select>`)}
         <div class="space-y-1">
             <span class="text-sm font-bold text-slate-700">成員 / 款式</span>
             <p class="text-xs text-slate-500">勾了「分成員」的商品，客人下單時要選這些款式。用逗號分隔。</p>
@@ -795,7 +794,7 @@ document.addEventListener('click', async e => {
     }
     if (a === 'whsave') {
         const v = k => $('#wh_' + k).value.trim();
-        const warehouse = { id: S.whdraft && S.whdraft.id, name: v('name'), forwarder: v('forwarder'), zip: v('zip'), address: v('address'), phone: v('phone'), note: v('note') };
+        const warehouse = { id: S.whdraft && S.whdraft.id, name: v('name'), zip: v('zip'), address: v('address'), phone: v('phone'), note: v('note') };
         try { const r = await call('saveWarehouse', { warehouse }); S.data.warehouses = r.warehouses; S.whdraft = null; toast('已儲存倉庫'); render(); } catch (e) { }
         return;
     }
