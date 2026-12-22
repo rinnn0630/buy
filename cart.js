@@ -29,7 +29,7 @@ function pruneCart() {
         const [gid, pid, variant] = splitKey(k);
         const g = openGroups().find(x => x.id === gid);
         const p = publicProducts.find(x => x.id === pid && x.gid === gid);
-        const okVariant = g && p && (!p.variants ? variant === '' : g.members.includes(variant));
+        const okVariant = g && p && (!p.variants ? variant === '' : optionsOf(p, g).includes(variant));
         if (!g || !p || !okVariant || !(cart[k] > 0)) { removed.push(k); delete cart[k]; }
     }
     if (removed.length) saveCart();
@@ -42,6 +42,11 @@ function splitKey(k) {
 }
 
 /* ---------- 購物車內容 ---------- */
+// 款式在商品選項裡的順序（用來排序購物車）
+function optIndex(g, pid, variant) {
+    const p = publicProducts.find(x => x.id === pid);
+    return optionsOf(p, g).indexOf(variant);
+}
 // 依團整理：[{ group, items:[{key,pid,name,variant,qty,price}], total }]
 function cartByGroup() {
     const out = [];
@@ -52,7 +57,7 @@ function cartByGroup() {
             if (gid !== g.id || !qty) return null;
             const p = publicProducts.find(x => x.id === pid);
             return p ? { key: k, pid, name: p.name, variant, qty, price: p.price } : null;
-        }).filter(Boolean).sort((a, b) => (order.indexOf(a.pid) - order.indexOf(b.pid)) || (g.members.indexOf(a.variant) - g.members.indexOf(b.variant)));
+        }).filter(Boolean).sort((a, b) => (order.indexOf(a.pid) - order.indexOf(b.pid)) || (optIndex(g, a.pid, a.variant) - optIndex(g, b.pid, b.variant)));
         if (items.length) out.push({ group: g, items, total: items.reduce((s, i) => s + i.qty * i.price, 0) });
     }
     return out;
@@ -91,7 +96,7 @@ function renderCartProducts() {
     }
     const ps = groupProducts(gid);
     box.innerHTML = ps.length ? ps.map(p => {
-        const vs = p.variants && g.members.length ? g.members : [''];
+        const vs = p.variants && optionsOf(p, g).length ? optionsOf(p, g) : [''];
         const sub = vs.reduce((s, v) => s + (cart[cartKey(gid, p.id, v)] || 0), 0);
         return `<div class="bg-white p-3.5 rounded-2xl border ${sub ? 'border-ink' : 'border-frost'}">
             <div class="flex justify-between items-baseline gap-2 mb-2.5">

@@ -218,6 +218,7 @@ function setupView(g) {
                 <label class="text-xs text-slate-500">定價<input data-pf="price" data-i="${i}" type="number" inputmode="numeric" value="${esc(p.price)}" class="${INPUT} w-full"></label>
                 <label class="text-xs text-slate-500">國際運費/件<input data-pf="ship" data-i="${i}" type="number" inputmode="numeric" value="${esc(p.ship)}" class="${INPUT} w-full"></label>
                 <label class="flex items-center gap-1.5 text-sm"><input data-pf="variants" data-i="${i}" type="checkbox" ${p.variants ? 'checked' : ''} class="w-5 h-5"> 分成員</label>
+                <label class="col-span-2 sm:col-span-5 text-xs text-slate-500">分團體的選項（填了就用這些，取代團的成員；用逗號分隔，例如 雪團體,浪花團體）<input data-pf="options" data-i="${i}" value="${esc((p.options || []).join(','))}" placeholder="留空＝依團的成員" class="${INPUT} w-full mt-1"></label>
                 <div class="flex gap-1 justify-end"><button data-pmove="${i}" data-d="-1" class="${B_GHOST} py-1 px-2" aria-label="上移">↑</button><button data-pdel="${i}" class="${B_DANGER} py-1 px-2" aria-label="刪除">✕</button></div>
             </div>`).join('')}</div>` : `<p class="text-sm text-slate-400">還沒有商品</p>`}
             <button data-act="addprod" class="${B_GHOST}">＋ 加一個商品</button>
@@ -363,7 +364,7 @@ function drawOrder() {
         <textarea id="dpaste" rows="5" class="${INPUT} w-full" placeholder="迷你照$30：雪團體、浪花團體、目黑3、道枝3&#10;方形照$45：目黑2、道枝2&#10;扇子$200：雪"></textarea>
         <button data-act="parse" class="${B_GHOST} py-1">解析並填入數量</button>${draft.msg}</div>
     <div class="space-y-2">${products.map(p => {
-        const vs = p.variants ? [...g.members, ...draft.newMembers] : [''];
+        const vs = p.options && p.options.length ? p.options : p.variants ? [...g.members, ...draft.newMembers] : [''];
         const extra = Object.keys(draft.items).filter(k => k.startsWith(p.id + '|')).map(k => k.slice(p.id.length + 1)).filter(v => !vs.includes(v));
         return `<div class="bg-slate-50 rounded-xl p-2.5"><div class="flex justify-between text-sm font-bold mb-1.5"><span>${esc(p.name)}</span><span class="text-slate-500 font-mono">$${p.price}</span></div>
         <div class="flex flex-wrap gap-1.5">${[...vs, ...extra].map(v => {
@@ -457,7 +458,8 @@ function parseOrderText(text, members, products) {
 }
 function parseCart(text) {
     const { g, products } = draftCtx();
-    const { entries, miss } = parseOrderText(text, [...g.members, ...draft.newMembers], products);
+    const optNames = products.flatMap(p => p.options || []);
+    const { entries, miss } = parseOrderText(text, [...g.members, ...draft.newMembers, ...optNames], products);
     let n = 0;
     entries.forEach(e => {
         let p = e.product || products.find(x => fz(x.name) === fz(e.pname));
@@ -466,10 +468,12 @@ function parseCart(text) {
             draft.newProducts.push(p); products.push(p);
         }
         let v = e.variant;
+        // 分團體的商品：款式只能是它自己的選項，對不上就請手動選
+        if (v && p.options && p.options.length && !p.options.includes(v)) { miss.push(e.pname + ' ' + v); return; }
         if (v && !p.variants) {
             if (draft.newProducts.includes(p)) p.variants = true; else v = '';
         }
-        if (v && !g.members.includes(v) && !draft.newMembers.includes(v)) draft.newMembers.push(v);
+        if (v && !(p.options && p.options.length) && !g.members.includes(v) && !draft.newMembers.includes(v)) draft.newMembers.push(v);
         const k = p.id + '|' + (p.variants ? v : '');
         draft.items[k] = (draft.items[k] || 0) + e.qty; n += e.qty;
     });
@@ -627,6 +631,7 @@ document.addEventListener('change', async e => {
     }
     if (d.pf) {
         const p = S.edit.products[+d.i];
+        if (d.pf === 'options') { p.options = t.value.split(/[,，、\n]/).map(s => s.trim()).filter(Boolean); p.variants = p.variants || p.options.length > 0; return; }
         p[d.pf] = d.pf === 'variants' ? t.checked : d.pf === 'name' ? t.value : (+t.value || 0);
     }
 });

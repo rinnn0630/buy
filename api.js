@@ -38,6 +38,13 @@ function money(n) {
 }
 
 // 把訂單明細依商品分類：迷你照：渡辺翔太、目黒蓮×3
+// 商品的款式選項：有自訂選項（分團體）用自訂的；否則分成員的商品用團的成員名單
+function optionsOf(p, g) {
+    if (!p || !p.variants) return [];
+    if (p.options && p.options.length) return p.options;
+    return g && g.members ? g.members : [];
+}
+
 function groupLines(lines) {
     const map = new Map();
     lines.forEach(l => {

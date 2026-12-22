@@ -20,7 +20,7 @@ const SHIP_STATUSES = ['', '待付', '已付']; // 二補：空白＝還沒通�
 
 const SHEETS = {
   groups:   { name: '系統_團',   cols: ['團ID', '團名', '狀態', '運回時間', '二補說明', '開放下單', '成員', '排序', '建立時間'] },
-  products: { name: '系統_商品', cols: ['商品ID', '團ID', '品名', '定價', '國際運費', '分成員', '排序'] },
+  products: { name: '系統_商品', cols: ['商品ID', '團ID', '品名', '定價', '國際運費', '分成員', '排序', '自訂選項'] },
   orders:   { name: '系統_訂單', cols: ['訂單ID', '團ID', '團名', '買家名', '狀態', '運費調整', '備註', '建立時間', '更新時間', '二補狀態'] },
   items:    { name: '系統_明細', cols: ['訂單ID', '商品ID', '團名', '買家名', '品名', '款式', '數量', '單價', '小計'] },
   settings: { name: '系統_設定', cols: ['項目', '內容'] },
@@ -152,6 +152,10 @@ const newId_ = function (p) { return p + Utilities.getUuid().replace(/-/g, '').s
 const members_ = function (g) {
   return String(g['成員'] || '').split(/[,，、\n]/).map(function (s) { return s.trim(); }).filter(String);
 };
+// 商品的自訂選項（分團體用，例如 雪團體、浪花團體）；空的代表不用自訂
+const optionList_ = function (v) {
+  return String(v || '').split(/[,，、\n]/).map(function (s) { return s.trim(); }).filter(String);
+};
 
 function groupOut_(g) {
   return {
@@ -162,9 +166,12 @@ function groupOut_(g) {
   };
 }
 function productOut_(p) {
+  const options = optionList_(p['自訂選項']);
   return {
     id: String(p['商品ID']), gid: String(p['團ID']), name: String(p['品名']),
-    price: num_(p['定價']), ship: num_(p['國際運費']), variants: bool_(p['分成員']), sort: num_(p['排序']),
+    price: num_(p['定價']), ship: num_(p['國際運費']), sort: num_(p['排序']),
+    // 有自訂選項就是「分團體」，否則依「分成員」決定是否用團的成員名單
+    variants: bool_(p['分成員']) || options.length > 0, options: options,
   };
 }
 function orderOut_(o) {
@@ -212,8 +219,9 @@ function submitOrder_(req) {
       const q = Math.floor(num_(it.qty));
       if (!p || q <= 0 || q > 99) return;
       let v = str_(it.variant, 40);
+      const opts = p.options.length ? p.options : g.members;
       if (!p.variants) v = '';
-      else if (v && g.members.indexOf(v) === -1) throw new Error('「' + p.name + '」沒有「' + v + '」這個款式');
+      else if (v && opts.indexOf(v) === -1) throw new Error('「' + p.name + '」沒有「' + v + '」這個款式');
       const k = p.id + '|' + v;
       merged[k] = (merged[k] || 0) + q;
     });
@@ -318,7 +326,8 @@ function saveGroup_(req) {
       req.products.forEach(function (p, i) {
         const pname = str_(p.name, 60);
         if (!pname) return;
-        others.push({ '商品ID': p.id ? String(p.id) : newId_('P'), '團ID': gid, '品名': pname, '定價': num_(p.price), '國際運費': num_(p.ship), '分成員': !!p.variants, '排序': i });
+        const opts = Array.isArray(p.options) ? p.options.map(function (o) { return str_(o, 40); }).filter(String) : [];
+        others.push({ '商品ID': p.id ? String(p.id) : newId_('P'), '團ID': gid, '品名': pname, '定價': num_(p.price), '國際運費': num_(p.ship), '分成員': !!p.variants || opts.length > 0, '排序': i, '自訂選項': opts.join(',') });
       });
       writeAll_('products', others);
     }
