@@ -71,8 +71,9 @@ function renderCartGroups() {
     const dropped = pruneCart();
     const select = document.getElementById('cartGroupSelect');
     const gs = openGroups();
+    const prev = select.value;
     select.innerHTML = gs.length
-        ? gs.map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')
+        ? `<option value="" ${prev ? '' : 'selected'}>請選擇要瀏覽的團</option>` + gs.map(g => `<option value="${esc(g.id)}" ${g.id === prev ? 'selected' : ''}>${esc(g.name)}</option>`).join('')
         : `<option value="">目前沒有開放下單的團</option>`;
     document.getElementById('cartBuyerName').value = cartBuyer;
     document.getElementById('cartNote').value = cartNoteText;
@@ -90,6 +91,10 @@ function renderCartProducts() {
     const gid = document.getElementById('cartGroupSelect').value;
     const g = publicGroups.find(x => x.id === gid);
     const box = document.getElementById('cartRowsContainer');
+    if (!gid && openGroups().length) {
+        box.innerHTML = `<div class="bg-ice rounded-2xl p-5"><p class="font-bold">請先選一個團</p><p class="text-sm text-ink-soft mt-1">從上面「瀏覽哪一團的商品」選好團，再看商品與下單。</p></div>`;
+        return;
+    }
     if (!g) {
         box.innerHTML = `<div class="bg-ice rounded-2xl p-5"><p class="font-bold">目前沒有收單中的團</p><p class="text-sm text-ink-soft mt-1">可以先看看下面的<a href="#groups" class="underline underline-offset-2">各團進度</a>，開團時會在這裡開放下單。</p></div>`;
         return;
