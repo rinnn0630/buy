@@ -25,7 +25,9 @@ const SHEETS = {
   items:    { name: '系統_明細', cols: ['訂單ID', '商品ID', '團名', '買家名', '品名', '款式', '數量', '單價', '小計'] },
   settings: { name: '系統_設定', cols: ['項目', '內容'] },
   // 已向通路（代購來源）下單的數量，用來對照客人需求還差多少
-  purchases: { name: '系統_下單紀錄', cols: ['紀錄ID', '團ID', '通路', '商品ID', '款式', '數量', '備註', '時間'] },
+  // 向通路下的「一張單」：下單日期、總金額（含日本國內運費）、截圖
+  purchaseOrders: { name: '系統_下單單', cols: ['單ID', '團ID', '通路', '下單日期', '總金額', '日本運費', '備註', '截圖ID', '建立時間'] },
+  purchaseItems:  { name: '系統_下單明細', cols: ['單ID', '商品ID', '款式', '數量'] },
 };
 // 前台公告（存在「系統_設定」分頁，後台可以修改）
 const NOTICE_KEYS = { open: '換檔開放中', pending: '換檔待開放' };
@@ -79,6 +81,7 @@ function handle_(req) {
       deleteOrder: deleteOrder_,
       savePurchase: savePurchase_,
       deletePurchase: deletePurchase_,
+      purchaseImage: purchaseImage_,
     };
     if (pub[action]) return json_(Object.assign({ ok: true }, pub[action](req)));
     if (admin[action]) {
@@ -109,7 +112,7 @@ function checkAdmin_(pwd) {
 function sheet_(key) {
   const def = SHEETS[key];
   let sh = SpreadsheetApp.getActive().getSheetByName(def.name);
-  if (!sh && (key === 'settings' || key === 'purchases')) sh = SpreadsheetApp.getActive().insertSheet(def.name);
+  if (!sh && (key === 'settings' || key === 'purchaseOrders' || key === 'purchaseItems')) sh = SpreadsheetApp.getActive().insertSheet(def.name);
   if (!sh) throw new Error('找不到分頁「' + def.name + '」，請先在 Apps Script 執行 setup()');
   // 新版本加了欄位時，自動補上標題列
   const head = sh.getRange(1, 1, 1, def.cols.length).getValues()[0];
@@ -296,42 +299,91 @@ function legacyLookup_(key) {
 
 /* ===================== 後台 ===================== */
 
-function purchaseOut_(r) {
-  return {
-    id: String(r['紀錄ID']), gid: String(r['團ID']), channel: String(r['通路'] || ''), pid: String(r['商品ID']),
-    variant: String(r['款式'] || ''), qty: num_(r['數量']), note: String(r['備註'] || ''),
-    createdAt: r['時間'] ? new Date(r['時間']).getTime() : 0,
-  };
+const dateStr_ = function (v) {
+  if (v instanceof Date) return Utilities.formatDate(v, 'Asia/Taipei', 'yyyy-MM-dd');
+  return String(v || '');
+};
+function purchasesOut_() {
+  const items = read_('purchaseItems');
+  return read_('purchaseOrders').map(function (r) {
+    const oid = String(r['單ID']);
+    return {
+      id: oid, gid: String(r['團ID']), channel: String(r['通路'] || ''), date: dateStr_(r['下單日期']),
+      total: num_(r['總金額']), shipJp: num_(r['日本運費']), note: String(r['備註'] || ''),
+      hasShot: !!r['截圖ID'], createdAt: r['建立時間'] ? new Date(r['建立時間']).getTime() : 0,
+      items: items.filter(function (i) { return String(i['單ID']) === oid; })
+        .map(function (i) { return { pid: String(i['商品ID']), variant: String(i['款式'] || ''), qty: num_(i['數量']) }; }),
+    };
+  }).sort(function (a, b) { return a.createdAt - b.createdAt; });
 }
-// 新增或修改一筆「已下單」紀錄
+// 新增或修改一張下單單（含明細與可選的截圖）
 function savePurchase_(req) {
   const p = req.purchase || {};
   const gid = String(p.gid || '');
   const channel = str_(p.channel, 40);
-  const qty = Math.floor(num_(p.qty));
   if (!gid) throw new Error('請先選團');
   if (!channel) throw new Error('請填通路');
-  if (qty < 1 || qty > 9999) throw new Error('數量要是 1 到 9999 之間的整數');
+  const total = Math.max(0, num_(p.total)), shipJp = Math.max(0, num_(p.shipJp));
   return withLock_(function () {
-    const prod = read_('products').map(productOut_).filter(function (x) { return x.id === String(p.pid) && x.gid === gid; })[0];
-    if (!prod) throw new Error('找不到這個團的商品');
-    const variant = prod.variants ? str_(p.variant, 40) : '';
-    const rows = read_('purchases');
+    const g = read_('groups').map(groupOut_).filter(function (x) { return x.id === gid; })[0];
+    if (!g) throw new Error('找不到這個團');
+    const prods = {};
+    read_('products').map(productOut_).forEach(function (x) { if (x.gid === gid) prods[x.id] = x; });
+    const reqItems = (Array.isArray(p.items) ? p.items : []).map(function (it) {
+      const prod = prods[String(it.pid)];
+      if (!prod) throw new Error('找不到這個團的商品');
+      const q = Math.floor(num_(it.qty));
+      if (q < 1 || q > 9999) throw new Error('數量要是 1 到 9999 之間的整數');
+      const v = prod.variants ? str_(it.variant, 40) : '';
+      const opts = prod.options.length ? prod.options : g.members;
+      if (v && opts.indexOf(v) === -1) throw new Error('「' + prod.name + '」沒有「' + v + '」這個款式');
+      return { pid: prod.id, variant: v, qty: q };
+    });
+    if (!reqItems.length) throw new Error('請至少加一個商品');
     const id = p.id ? String(p.id) : newId_('U');
-    let row = rows.filter(function (r) { return String(r['紀錄ID']) === id; })[0];
-    if (!row) { row = { '紀錄ID': id, '時間': new Date() }; rows.push(row); }
-    row['團ID'] = gid; row['通路'] = channel; row['商品ID'] = prod.id; row['款式'] = variant;
-    row['數量'] = qty; row['備註'] = str_(p.note, 200);
-    writeAll_('purchases', rows);
-    return { purchases: rows.map(purchaseOut_) };
+    const orders = read_('purchaseOrders');
+    let row = orders.filter(function (r) { return String(r['單ID']) === id; })[0];
+    if (!row) { row = { '單ID': id, '建立時間': new Date() }; orders.push(row); }
+    row['團ID'] = gid; row['通路'] = channel; row['下單日期'] = str_(p.date, 20);
+    row['總金額'] = total; row['日本運費'] = shipJp; row['備註'] = str_(p.note, 300);
+    if (p.shot) row['截圖ID'] = saveShot_(String(p.shot), id, String(row['截圖ID'] || ''));
+    writeAll_('purchaseOrders', orders);
+    writeAll_('purchaseItems', read_('purchaseItems').filter(function (i) { return String(i['單ID']) !== id; })
+      .concat(reqItems.map(function (it) { return { '單ID': id, '商品ID': it.pid, '款式': it.variant, '數量': it.qty }; })));
+    return { purchases: purchasesOut_() };
   });
 }
 function deletePurchase_(req) {
   const id = String(req.id || '');
   return withLock_(function () {
-    writeAll_('purchases', read_('purchases').filter(function (r) { return String(r['紀錄ID']) !== id; }));
-    return {};
+    read_('purchaseOrders').forEach(function (r) { if (String(r['單ID']) === id && r['截圖ID']) trashShot_(String(r['截圖ID'])); });
+    writeAll_('purchaseOrders', read_('purchaseOrders').filter(function (r) { return String(r['單ID']) !== id; }));
+    writeAll_('purchaseItems', read_('purchaseItems').filter(function (i) { return String(i['單ID']) !== id; }));
+    return { purchases: purchasesOut_() };
   });
+}
+// 截圖存在雲端硬碟的「代購下單截圖」資料夾（只有你的帳號能看）
+const SHOT_FOLDER = '代購下單截圖';
+function shotFolder_() {
+  const it = DriveApp.getFoldersByName(SHOT_FOLDER);
+  return it.hasNext() ? it.next() : DriveApp.createFolder(SHOT_FOLDER);
+}
+function saveShot_(dataUrl, oid, oldId) {
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+\/=]+)$/.exec(dataUrl);
+  if (!m) throw new Error('截圖格式不對，請換一張圖');
+  if (m[2].length > 2000000) throw new Error('截圖太大，請用較小的圖');
+  const blob = Utilities.newBlob(Utilities.base64Decode(m[2]), m[1], 'purchase_' + oid);
+  const fileId = shotFolder_().createFile(blob).getId();
+  if (oldId) trashShot_(oldId);
+  return fileId;
+}
+function trashShot_(fileId) { try { DriveApp.getFileById(fileId).setTrashed(true); } catch (e) { } }
+function purchaseImage_(req) {
+  const id = String(req.id || '');
+  const r = read_('purchaseOrders').filter(function (x) { return String(x['單ID']) === id; })[0];
+  if (!r || !r['截圖ID']) throw new Error('這筆沒有截圖');
+  const b = DriveApp.getFileById(String(r['截圖ID'])).getBlob();
+  return { data: 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()) };
 }
 
 function adminData_() {
@@ -342,7 +394,7 @@ function adminData_() {
     items: read_('items').map(itemOut_),
     orderStatuses: ORDER_STATUSES, groupStatuses: GROUP_STATUSES, shipStatuses: SHIP_STATUSES, notice: notice_(),
     customers: customers_(),
-    purchases: read_('purchases').map(purchaseOut_),
+    purchases: purchasesOut_(),
   };
 }
 
@@ -400,7 +452,10 @@ function deleteGroup_(req) {
     writeAll_('items', read_('items').filter(function (i) { return !dropO[i['訂單ID']]; }));
     writeAll_('products', read_('products').filter(function (p) { return String(p['團ID']) !== gid; }));
     writeAll_('groups', read_('groups').filter(function (g) { return String(g['團ID']) !== gid; }));
-    writeAll_('purchases', read_('purchases').filter(function (r) { return String(r['團ID']) !== gid; }));
+    const dropP = {};
+    read_('purchaseOrders').forEach(function (r) { if (String(r['團ID']) === gid) { dropP[r['單ID']] = true; if (r['截圖ID']) trashShot_(String(r['截圖ID'])); } });
+    writeAll_('purchaseOrders', read_('purchaseOrders').filter(function (r) { return !dropP[r['單ID']]; }));
+    writeAll_('purchaseItems', read_('purchaseItems').filter(function (i) { return !dropP[i['單ID']]; }));
     return {};
   });
 }

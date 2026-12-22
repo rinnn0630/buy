@@ -176,16 +176,16 @@ function tally(g) {
     const order = prodsOf(g.id).map(p => p.id);
     return Object.entries(t).sort((a, b) => (order.indexOf(a[0]) + 1 || 999) - (order.indexOf(b[0]) + 1 || 999));
 }
-/* ---------- 下單紀錄：已向通路下單的數量 ---------- */
-function purchasesOf(gid) { return (S.data.purchases || []).filter(x => x.gid === gid).sort((a, b) => a.createdAt - b.createdAt); }
+/* ---------- 下單紀錄：一張下單單（日期、總金額含日本運費、多個商品、截圖） ---------- */
+function purchasesOf(gid) { return (S.data.purchases || []).filter(x => x.gid === gid); }
 // 需求（客人訂單）對照已下單數量，依商品＋款式列出
 function purchaseCompare(g) {
     const dem = Object.fromEntries(tally(g));
-    const ps = purchasesOf(g.id);
+    const lines = purchasesOf(g.id).flatMap(o => o.items);
     const rows = [];
     prodsOf(g.id).forEach(p => {
         const d = dem[p.id];
-        const sold = ps.filter(x => x.pid === p.id);
+        const sold = lines.filter(x => x.pid === p.id);
         if (!p.variants) {
             const need = d ? d.n : 0, bought = sold.reduce((s, x) => s + x.qty, 0);
             if (need || bought) rows.push({ name: p.name, variant: '', need, bought });
@@ -200,48 +200,107 @@ function purchaseCompare(g) {
     });
     return rows;
 }
+const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
+// 把表單目前填的內容存回草稿（重畫前要先存，避免打的字不見）
+function pReadForm() {
+    const d = S.pdraft || { items: [], date: today() };
+    if ($('#pch')) {
+        d.channel = $('#pch').value; d.date = $('#pdate').value; d.total = $('#ptotal').value;
+        d.shipJp = $('#pship').value; d.note = $('#pnote').value;
+        d.items = [...document.querySelectorAll('[data-prow]')].map(r => ({
+            pid: r.querySelector('[data-f=pid]').value,
+            variant: r.querySelector('[data-f=variant]') ? r.querySelector('[data-f=variant]').value : '',
+            qty: r.querySelector('[data-f=qty]').value
+        }));
+    }
+    S.pdraft = d; return d;
+}
+function shrinkImage(file) {
+    return new Promise((res, rej) => {
+        const url = URL.createObjectURL(file), img = new Image();
+        img.onload = () => {
+            const k = Math.min(1, 1280 / Math.max(img.width, img.height));
+            const c = document.createElement('canvas');
+            c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+            URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.82));
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('讀不了這張圖')); };
+        img.src = url;
+    });
+}
 function purchaseView(g) {
     const rows = purchaseCompare(g), ps = purchasesOf(g.id), prods = prodsOf(g.id);
-    const dr = S.pdraft || {};
-    const cur = prods.find(p => p.id === dr.pid) || prods[0];
-    const vOpts = cur && cur.variants ? optionsOf(cur, g) : [];
+    const dr = S.pdraft || { items: [], date: today() };
+    if (!dr.items || !dr.items.length) dr.items = [{ pid: prods[0] ? prods[0].id : '', variant: '', qty: 1 }];
     const editing = !!dr.id;
-    const channels = [...new Set((S.data.purchases || []).map(x => x.channel).filter(Boolean))];
+    const channels = [...new Set(ps.map(x => x.channel).filter(Boolean))];
+    const sumTotal = ps.reduce((s, x) => s + x.total, 0), sumShip = ps.reduce((s, x) => s + x.shipJp, 0);
     const diff = r => {
         const left = r.need - r.bought;
         if (left > 0) return `<span class="text-amber-600 font-bold">還差 ${left}</span>`;
         if (left === 0) return `<span class="text-emerald-600 font-bold">✓ 已下齊</span>`;
         return `<span class="text-rose-600 font-bold">多下 ${-left}</span>`;
     };
+    const itemRow = (it, i) => {
+        const p = prods.find(x => x.id === it.pid) || prods[0];
+        const vs = p && p.variants ? optionsOf(p, g) : [];
+        return `<div data-prow class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_76px_auto] gap-2 items-center bg-slate-50 rounded-xl p-2">
+            <select data-f="pid" data-pd="pid" data-i="${i}" class="${INPUT} w-full min-w-0" aria-label="商品">${prods.map(x => `<option value="${esc(x.id)}" ${p && x.id === p.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+            ${vs.length ? `<select data-f="variant" class="${INPUT} w-full min-w-0" aria-label="款式">${vs.map(v => `<option ${v === it.variant ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>` : `<span class="text-xs text-slate-400 px-2">無款式</span>`}
+            <input data-f="qty" type="number" min="1" inputmode="numeric" value="${esc(it.qty)}" class="${INPUT} w-full" aria-label="數量">
+            <button data-act="pdelitem" data-i="${i}" class="${B_DANGER} py-1 px-2" aria-label="移除">✕</button>
+        </div>`;
+    };
     return `
     <div class="bg-white rounded-2xl border border-slate-200 p-4 mb-4 space-y-3">
-        <div class="text-sm font-bold">${editing ? '修改下單紀錄' : '新增下單紀錄（記錄已向通路下單的數量）'}</div>
+        <div class="text-sm font-bold">${editing ? '修改下單單' : '新增下單單'}</div>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <label class="text-xs text-slate-500 col-span-2">通路<input id="pch" list="pchannels" value="${esc(dr.channel || '')}" placeholder="例：通路A" class="${INPUT} w-full"><datalist id="pchannels">${channels.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
-            <label class="text-xs text-slate-500 col-span-2">商品<select id="ppid" data-pd="pid" class="${INPUT} w-full">${prods.map(p => `<option value="${esc(p.id)}" ${cur && p.id === cur.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
-            ${vOpts.length ? `<label class="text-xs text-slate-500 col-span-2">款式<select id="pvar" class="${INPUT} w-full">${vOpts.map(v => `<option ${v === dr.variant ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>` : ''}
-            <label class="text-xs text-slate-500">數量<input id="pqty" type="number" min="1" inputmode="numeric" value="${esc(dr.qty || '')}" class="${INPUT} w-full"></label>
+            <label class="text-xs text-slate-500">通路<input id="pch" list="pchannels" value="${esc(dr.channel || '')}" placeholder="例：amazon" class="${INPUT} w-full"><datalist id="pchannels">${channels.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
+            <label class="text-xs text-slate-500">下單日期<input id="pdate" type="date" value="${esc(dr.date || today())}" class="${INPUT} w-full"></label>
+            <label class="text-xs text-slate-500">總金額（含日本運費）<input id="ptotal" type="number" min="0" inputmode="numeric" value="${esc(dr.total ?? '')}" class="${INPUT} w-full"></label>
+            <label class="text-xs text-slate-500">其中日本國內運費<input id="pship" type="number" min="0" inputmode="numeric" value="${esc(dr.shipJp ?? '')}" class="${INPUT} w-full"></label>
             <label class="text-xs text-slate-500 col-span-2 sm:col-span-4">備註（選填）<input id="pnote" value="${esc(dr.note || '')}" placeholder="例：第一批、已付款" class="${INPUT} w-full"></label>
         </div>
+        <div class="space-y-2">
+            <div class="text-xs text-slate-500">這張單訂了哪些</div>
+            ${dr.items.map(itemRow).join('')}
+            <button data-act="paddline" class="${B_GHOST}">＋ 再加一個商品</button>
+        </div>
+        <div class="space-y-2">
+            <div class="text-xs text-slate-500">訂單截圖（選填）</div>
+            <input id="pshot" type="file" accept="image/*" class="text-sm">
+            <div class="text-xs text-slate-500">${dr.shot ? '已選好新截圖（儲存後會換上）' : dr.hasShot ? '這張單已有截圖；選新的就會換掉' : '還沒有截圖'}</div>
+        </div>
         <div class="flex gap-2">
-            <button data-act="savepurchase" class="${B_MAIN}">${editing ? '儲存修改' : '新增'}</button>
+            <button data-act="savepurchase" class="${B_MAIN}">${editing ? '儲存修改' : '新增這張單'}</button>
             ${editing ? `<button data-act="cancelpurchase" class="${B_GHOST}">取消修改</button>` : ''}
         </div>
     </div>
+    <div class="text-sm text-slate-600 mb-3">已下 ${ps.length} 張單，總金額 <b>NT$ ${sumTotal}</b>（其中日本運費 NT$ ${sumShip}）</div>
     <h3 class="font-bold text-sm mb-2">對照：客人需求 vs 已下單</h3>
     ${rows.length ? `<div class="overflow-x-auto mb-6"><table class="w-full bg-white rounded-xl overflow-hidden text-sm">
         <thead><tr class="bg-slate-100 text-slate-500 text-left"><th class="p-3">商品</th><th class="p-3">款式</th><th class="p-3 text-right">需求</th><th class="p-3 text-right">已下單</th><th class="p-3">狀態</th></tr></thead>
         <tbody class="divide-y divide-slate-100">${rows.map(r => `<tr><td class="p-3 font-bold">${esc(r.name)}</td><td class="p-3">${esc(r.variant)}</td><td class="p-3 text-right tabular-nums">${r.need}</td><td class="p-3 text-right tabular-nums">${r.bought}</td><td class="p-3 whitespace-nowrap">${diff(r)}</td></tr>`).join('')}</tbody>
     </table></div>` : `<div class="text-center text-slate-400 bg-white border-2 border-dashed border-slate-200 rounded-2xl p-6 mb-6">還沒有需求或下單紀錄</div>`}
-    <h3 class="font-bold text-sm mb-2">下單紀錄（${ps.length} 筆）</h3>
-    ${ps.length ? `<div class="overflow-x-auto"><table class="w-full bg-white rounded-xl overflow-hidden text-sm">
-        <thead><tr class="bg-slate-100 text-slate-500 text-left"><th class="p-3">通路</th><th class="p-3">商品 / 款式</th><th class="p-3 text-right">數量</th><th class="p-3">備註</th><th class="p-3"></th></tr></thead>
-        <tbody class="divide-y divide-slate-100">${ps.map(x => {
-            const pn = (prods.find(p => p.id === x.pid) || { name: '（已刪除商品）' }).name;
-            return `<tr><td class="p-3 font-bold whitespace-nowrap">${esc(x.channel)}</td><td class="p-3">${esc(pn)}${x.variant ? ` <span class="text-indigo-600">${esc(x.variant)}</span>` : ''}</td><td class="p-3 text-right tabular-nums">${x.qty}</td><td class="p-3 text-slate-500">${esc(x.note)}</td>
-            <td class="p-3 whitespace-nowrap text-right"><button data-act="editpurchase" data-id="${esc(x.id)}" class="${B_GHOST} py-1 px-2">編輯</button> <button data-act="delpurchase" data-id="${esc(x.id)}" class="${B_DANGER} py-1 px-2">刪除</button></td></tr>`;
-        }).join('')}</tbody>
-    </table></div>` : `<div class="text-center text-slate-400 bg-white border-2 border-dashed border-slate-200 rounded-2xl p-6">還沒有下單紀錄</div>`}`;
+    <h3 class="font-bold text-sm mb-2">下單單（${ps.length} 張）</h3>
+    ${ps.length ? `<div class="space-y-2">${ps.map(x => `
+        <article class="bg-white rounded-xl border border-slate-200 p-3">
+            <div class="flex flex-wrap justify-between gap-2 items-baseline">
+                <b>${esc(x.channel)}</b><span class="text-sm text-slate-500">${esc(x.date)}</span>
+            </div>
+            <ul class="text-sm mt-1.5 space-y-0.5">${x.items.map(i => {
+                const pn = (prods.find(p => p.id === i.pid) || { name: '（已刪除商品）' }).name;
+                return `<li>${esc(pn)}${i.variant ? ` <span class="text-indigo-600">${esc(i.variant)}</span>` : ''} ×${i.qty}</li>`;
+            }).join('')}</ul>
+            <div class="text-sm mt-2">總金額 <b>NT$ ${x.total}</b>　<span class="text-slate-500">日本運費 NT$ ${x.shipJp}</span></div>
+            ${x.note ? `<div class="text-xs text-slate-500 mt-1">${esc(x.note)}</div>` : ''}
+            <div class="flex flex-wrap gap-2 mt-2.5">
+                ${x.hasShot ? `<button data-act="viewshot" data-id="${esc(x.id)}" class="${B_GHOST} py-1">🖼 看截圖</button>` : ''}
+                <button data-act="editpurchase" data-id="${esc(x.id)}" class="${B_GHOST} py-1">編輯</button>
+                <button data-act="delpurchase" data-id="${esc(x.id)}" class="${B_DANGER} py-1">刪除</button>
+            </div>
+        </article>`).join('')}</div>` : `<div class="text-center text-slate-400 bg-white border-2 border-dashed border-slate-200 rounded-2xl p-6">還沒有下單單</div>`}`;
 }
 
 function tallyView(g) {
@@ -669,25 +728,44 @@ document.addEventListener('click', async e => {
         try { await call('deleteGroup', { id: S.gid }); S.gid = null; S.edit = null; toast('已刪除'); await load(); } catch (e) { }
     }
     if (a === 'savepurchase') {
-        const dr = S.pdraft || {};
-        const purchase = { id: dr.id, gid: S.gid, channel: $('#pch').value.trim(), pid: $('#ppid').value, variant: $('#pvar') ? $('#pvar').value : '', qty: +$('#pqty').value, note: $('#pnote').value.trim() };
+        const d = pReadForm();
+        const purchase = {
+            id: d.id, gid: S.gid, channel: (d.channel || '').trim(), date: d.date || '',
+            total: +d.total || 0, shipJp: +d.shipJp || 0, note: (d.note || '').trim(),
+            items: d.items.map(it => ({ pid: it.pid, variant: it.variant || '', qty: +it.qty })),
+        };
+        if (d.shot) purchase.shot = d.shot;
         try {
             const r = await call('savePurchase', { purchase });
             S.data.purchases = r.purchases;
-            S.pdraft = { channel: purchase.channel, pid: purchase.pid, variant: purchase.variant, qty: '', note: '' };
-            toast(dr.id ? '已修改' : '已新增下單紀錄'); render();
+            S.pdraft = { channel: purchase.channel, date: purchase.date, items: [] };
+            toast(d.id ? '已修改' : '已新增下單單'); render();
+        } catch (e) { }
+        return;
+    }
+    if (a === 'paddline') { const d = pReadForm(); d.items.push({ pid: '', variant: '', qty: 1 }); render(); return; }
+    if (a === 'pdelitem') { const d = pReadForm(); d.items.splice(+b.dataset.i, 1); render(); return; }
+    if (a === 'viewshot') {
+        try {
+            const r = await call('purchaseImage', { id: d.id });
+            const wrap = document.createElement('div');
+            wrap.className = 'fixed inset-0 bg-slate-900/80 flex items-center justify-center p-3 z-30';
+            wrap.innerHTML = `<img src="${r.data}" alt="訂單截圖" class="max-h-full max-w-full rounded-lg bg-white">`;
+            wrap.addEventListener('click', () => wrap.remove());
+            document.body.appendChild(wrap);
         } catch (e) { }
         return;
     }
     if (a === 'editpurchase') {
-        const r = S.data.purchases.find(x => x.id === d.id); if (!r) return;
-        S.pdraft = { id: r.id, channel: r.channel, pid: r.pid, variant: r.variant, qty: r.qty, note: r.note };
-        render(); $('#pqty').focus(); return;
+        const x = S.data.purchases.find(p => p.id === d.id); if (!x) return;
+        S.pdraft = { id: x.id, channel: x.channel, date: x.date, total: x.total, shipJp: x.shipJp, note: x.note, hasShot: x.hasShot, shot: null,
+            items: x.items.map(i => ({ pid: i.pid, variant: i.variant, qty: i.qty })) };
+        render(); window.scrollTo({ top: 0, behavior: 'smooth' }); return;
     }
     if (a === 'cancelpurchase') { S.pdraft = null; render(); return; }
     if (a === 'delpurchase') {
-        if (!confirm('刪除這筆下單紀錄？')) return;
-        try { await call('deletePurchase', { id: d.id }); S.data.purchases = S.data.purchases.filter(x => x.id !== d.id); if (S.pdraft && S.pdraft.id === d.id) S.pdraft = null; toast('已刪除'); render(); } catch (e) { }
+        if (!confirm('刪除這張下單單？（截圖也會一起刪除）')) return;
+        try { const r = await call('deletePurchase', { id: d.id }); S.data.purchases = r.purchases; if (S.pdraft && S.pdraft.id === d.id) S.pdraft = null; toast('已刪除'); render(); } catch (e) { }
         return;
     }
     if (a === 'copytally') {
@@ -702,9 +780,15 @@ document.addEventListener('click', async e => {
 document.addEventListener('change', async e => {
     const t = e.target, d = t.dataset;
     if (d.pd === 'pid') {
-        // 換商品時款式選項跟著變，先保留已填的內容
-        S.pdraft = { ...(S.pdraft || {}), channel: $('#pch').value, qty: $('#pqty').value, note: $('#pnote').value, pid: t.value, variant: '' };
+        // 換商品：款式選項跟著變，先存下目前填的內容
+        const dd = pReadForm(); const it = dd.items[+d.i]; if (it) { it.pid = t.value; it.variant = ''; }
         render(); return;
+    }
+    if (t.id === 'pshot' && t.files && t.files[0]) {
+        try {
+            const dd = pReadForm(); dd.shot = await shrinkImage(t.files[0]); S.pdraft = dd; render();
+        } catch (x) { toast(x.message); }
+        return;
     }
     if (d.ost) {
         try { await call('setStatus', { id: d.ost, status: t.value }); await load(); toast('已更新'); } catch (x) { }
