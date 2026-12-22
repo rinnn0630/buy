@@ -678,7 +678,7 @@ async function saveOrder() {
 /* ---------- 文字 ---------- */
 function orderText(o) {
     const g = S.data.groups.find(x => x.id === o.gid), c = calc(o);
-    return `${o.buyer} 您好～這是「${g.name}」的訂單明細：\n\n${groupLines(c.lines).map(gl => `${groupText(gl)}\n　（${gl.qty} 件 ${money(gl.amt)}）`).join('\n')}\n\n商品金額：${money(c.amt)}${o.status === '待匯款' ? '（待匯款）' : ''}\n二補運費：${money(c.ship)}${o.shipStatus ? '（' + o.shipStatus + '）' : '（預估）'}`;
+    return `「${g.name}」的訂單明細：\n\n${groupLines(c.lines).map(gl => `${groupText(gl)}\n　（${gl.qty} 件 ${money(gl.amt)}）`).join('\n')}\n\n商品金額：${money(c.amt)}${o.status === '待匯款' ? '（待匯款）' : ''}\n二補運費：${money(c.ship)}${o.shipStatus ? '（' + o.shipStatus + '）' : '（預估）'}`;
 }
 async function copy(t) {
     try { await navigator.clipboard.writeText(t); toast('已複製'); }
