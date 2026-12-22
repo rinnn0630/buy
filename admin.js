@@ -84,7 +84,7 @@ const pill = s => `<span class="px-2 py-0.5 rounded-full text-xs font-semibold w
 /* ---------- 畫面 ---------- */
 function render() {
     const gs = S.data.groups;
-    if (!['__cust', '__notice', '__people'].includes(S.gid) && !G()) S.gid = gs.length ? (gs.find(g => g.status !== '已結團') || gs[0]).id : null;
+    if (!['__cust', '__notice', '__people', '__wh'].includes(S.gid) && !G()) S.gid = gs.length ? (gs.find(g => g.status !== '已結團') || gs[0]).id : null;
     const tab = (id, label, sub) => `<button data-g="${esc(id)}" class="shrink-0 px-4 py-2.5 rounded-t-xl text-sm font-bold ${id === S.gid ? 'bg-slate-50 text-slate-800' : 'bg-slate-700 text-slate-200 hover:bg-slate-600'}">${label}${sub ? `<span class="ml-1.5 text-xs font-normal opacity-70">${sub}</span>` : ''}</button>`;
     $('#tabs').innerHTML = gs.filter(g => g.status !== '已結團' || g.id === S.gid).map(g => tab(g.id, esc(g.name), esc(g.status) + (g.open ? '・收單中' : ''))).join('')
         + `<button data-act="newgroup" class="shrink-0 px-4 py-2.5 rounded-t-xl text-sm font-bold border-2 border-dashed border-slate-500 border-b-0 text-slate-200">＋ 開新團</button>`
@@ -325,7 +325,8 @@ function warehouseView() {
             <p class="text-xs text-slate-500">存各個集運倉庫的轉運地址。團的設定裡選「寄送倉庫」，就能在那個團的下單頁看到。只給你自己看，不會出現在前台。</p>
             ${inp('name', '倉庫名稱（必填）', '例：Tenso 倉庫 A')}
             ${inp('forwarder', '集運公司', '例：某某集運')}
-            ${inp('address', '轉運地址', '完整地址（含收件人、郵遞區號）', 'textarea')}
+            ${inp('zip', '郵遞區號', '例：100-0001')}
+            ${inp('address', '轉運地址', '完整地址（含收件人）', 'textarea')}
             ${inp('phone', '電話', '例：0900-000-000')}
             ${inp('note', '備註', '例：寄件人要寫客人名字')}
             <div class="flex gap-2">
@@ -337,12 +338,12 @@ function warehouseView() {
             const gs = S.data.groups.filter(g => g.warehouseId === w.id).map(g => g.name);
             return `<article class="bg-white rounded-2xl border border-slate-200 p-4 space-y-2">
                 <div class="flex flex-wrap justify-between gap-2 items-baseline"><b>${esc(w.name)}</b>${w.forwarder ? `<span class="text-sm text-slate-500">${esc(w.forwarder)}</span>` : ''}</div>
-                ${w.address ? `<div class="text-sm whitespace-pre-wrap">${esc(w.address)}</div>` : ''}
+                ${w.address || w.zip ? `<div class="text-sm whitespace-pre-wrap">${w.zip ? `〒${esc(w.zip)} ` : ''}${esc(w.address)}</div>` : ''}
                 ${w.phone ? `<div class="text-sm">電話：${esc(w.phone)}</div>` : ''}
                 ${w.note ? `<div class="text-xs text-slate-500">${esc(w.note)}</div>` : ''}
                 <div class="text-xs text-slate-500">使用這個倉庫的團：${gs.length ? esc(gs.join('、')) : '（還沒有）'}</div>
                 <div class="flex flex-wrap gap-2 pt-1">
-                    <button data-act="whcopy" data-copytext="${esc([w.name, w.forwarder, w.address, w.phone].filter(Boolean).join('\n'))}" class="${B_GHOST} py-1">複製地址</button>
+                    <button data-act="whcopy" data-copytext="${esc([w.name, w.forwarder, (w.zip ? '〒' + w.zip + ' ' : '') + w.address, w.phone].filter(Boolean).join('\n'))}" class="${B_GHOST} py-1">複製地址</button>
                     <button data-act="whedit" data-id="${esc(w.id)}" class="${B_GHOST} py-1">編輯</button>
                     <button data-act="whdel" data-id="${esc(w.id)}" class="${B_DANGER} py-1">刪除</button>
                 </div>
@@ -794,7 +795,7 @@ document.addEventListener('click', async e => {
     }
     if (a === 'whsave') {
         const v = k => $('#wh_' + k).value.trim();
-        const warehouse = { id: S.whdraft && S.whdraft.id, name: v('name'), forwarder: v('forwarder'), address: v('address'), phone: v('phone'), note: v('note') };
+        const warehouse = { id: S.whdraft && S.whdraft.id, name: v('name'), forwarder: v('forwarder'), zip: v('zip'), address: v('address'), phone: v('phone'), note: v('note') };
         try { const r = await call('saveWarehouse', { warehouse }); S.data.warehouses = r.warehouses; S.whdraft = null; toast('已儲存倉庫'); render(); } catch (e) { }
         return;
     }
