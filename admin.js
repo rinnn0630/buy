@@ -238,7 +238,6 @@ function purchaseView(g) {
     const dr = S.pdraft || { items: [], date: today() };
     if (!dr.items || !dr.items.length) dr.items = [{ pid: prods[0] ? prods[0].id : '', variant: '', qty: 1 }];
     const editing = !!dr.id;
-    const channels = [...new Set(ps.map(x => x.channel).filter(Boolean))];
     const sumTotal = ps.reduce((s, x) => s + x.total, 0), sumShip = ps.reduce((s, x) => s + x.shipJp, 0);
     const diff = r => {
         const left = r.need - r.bought;
@@ -266,7 +265,7 @@ function purchaseView(g) {
     <div class="bg-white rounded-2xl border border-slate-200 p-4 mb-4 space-y-3">
         <div class="text-sm font-bold">${editing ? '修改下單單' : '新增下單單'}</div>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <label class="text-xs text-slate-500">通路<input id="pch" list="pchannels" value="${esc(dr.channel || '')}" placeholder="例：amazon" class="${INPUT} w-full"><datalist id="pchannels">${channels.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
+            <label class="text-xs text-slate-500">通路<div class="relative"><input id="pch" autocomplete="off" value="${esc(dr.channel || '')}" placeholder="搜尋或輸入新通路，例：amazon" class="${INPUT} w-full"><div id="pchlist" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-60 overflow-auto bg-white border border-slate-200 rounded-xl shadow-lg py-1"></div></div></label>
             <label class="text-xs text-slate-500">下單日期<input id="pdate" type="date" value="${esc(dr.date || today())}" class="${INPUT} w-full"></label>
             <label class="text-xs text-slate-500">總金額（含日本運費）<input id="ptotal" type="number" min="0" inputmode="numeric" value="${esc(dr.total ?? '')}" class="${INPUT} w-full"></label>
             <label class="text-xs text-slate-500">其中日本國內運費<input id="pship" type="number" min="0" inputmode="numeric" value="${esc(dr.shipJp ?? '')}" class="${INPUT} w-full"></label>
@@ -675,6 +674,26 @@ async function saveOrder() {
     } catch (e) { }
 }
 
+/* ---------- 通路選單（可搜尋、可新增） ---------- */
+// 選項來自已存過的下單單的通路；新增的通路存下單單後就會出現在選單裡
+const chOptions = () => [...new Set(S.data.purchases.map(x => x.channel).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+function chRender() {
+    const box = $('#pchlist'), q = $('#pch').value.trim(), all = chOptions();
+    const rows = all.filter(c => !q || c.toLowerCase().includes(q.toLowerCase()))
+        .map(c => `<button type="button" data-chpick="${esc(c)}" class="w-full text-left px-3 py-2 hover:bg-indigo-50 text-sm">${esc(c)}</button>`);
+    if (q && !all.includes(q)) rows.unshift(`<button type="button" data-chpick="${esc(q)}" class="w-full text-left px-3 py-2 hover:bg-indigo-50 text-sm font-bold text-indigo-700">＋ 新增「${esc(q)}」</button>`);
+    box.innerHTML = rows.join('') || '<div class="px-3 py-2 text-sm text-slate-500">輸入通路名稱</div>';
+    box.classList.remove('hidden');
+}
+function chHide() { const box = $('#pchlist'); if (box) box.classList.add('hidden'); }
+document.addEventListener('focusin', e => { if (e.target.id === 'pch') chRender(); });
+document.addEventListener('focusout', e => { if (e.target.id === 'pch') setTimeout(chHide, 150); });
+document.addEventListener('mousedown', e => {
+    const b = e.target.closest('[data-chpick]');
+    if (!b) return;
+    e.preventDefault(); $('#pch').value = b.dataset.chpick; chHide();
+});
+
 /* ---------- 文字 ---------- */
 function orderText(o) {
     const g = S.data.groups.find(x => x.id === o.gid), c = calc(o);
@@ -978,6 +997,7 @@ document.addEventListener('change', async e => {
     }
 });
 document.addEventListener('input', e => {
+    if (e.target.id === 'pch') { chRender(); return; }
     if (e.target.id === 'psearch') {
         S.pq = e.target.value; const pos = e.target.selectionStart; render();
         const i = $('#psearch'); i.focus(); i.setSelectionRange(pos, pos);
