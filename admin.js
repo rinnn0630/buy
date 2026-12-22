@@ -653,7 +653,7 @@ async function doLogin(e) {
         await api('adminLogin', { password: pwd });
         S.pwd = pwd;
         try { sessionStorage.setItem('adminPwd', pwd); } catch (x) { }
-        btn.textContent = '載入資料中…';
+        btn.textContent = '載入中…';
         await load();
     } catch (x) {
         $('#loginErr').textContent = '❌ ' + x.message; $('#loginErr').classList.remove('hidden');
