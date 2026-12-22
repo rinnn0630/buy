@@ -6,7 +6,7 @@ const PRESETS = {
 };
 const S = {
     pwd: '', data: null, gid: null, view: 'orders', filter: '全部', skipPending: false,
-    sel: new Set(), cust: '', edit: null
+    sel: new Set(), cust: '', edit: null, pdraft: null
 };
 let draft = null;
 
@@ -116,9 +116,9 @@ function render() {
         ${[[os.length, '筆訂單'], [money(A), '商品金額'], [money(SH), '二補運費'], [cnt('待確認') + ' / ' + cnt('待匯款') + ' / ' + os.filter(o => o.shipStatus === '待付').length, '待確認 / 待匯款 / 二補待付']].map(([v, l]) => `<div class="bg-white rounded-xl border border-slate-100 p-3"><div class="text-xl font-bold text-slate-800 whitespace-nowrap">${v}</div><div class="text-xs text-slate-500">${l}</div></div>`).join('')}
     </div>
     <div class="flex gap-1 border-b-2 border-slate-200 mb-4 overflow-x-auto">
-        ${[['orders', '訂單'], ['tally', '叫貨統計'], ['setup', '團與商品設定']].map(([k, t]) => `<button data-view="${k}" class="shrink-0 px-4 py-2.5 font-bold text-sm -mb-0.5 border-b-[3px] ${S.view === k ? 'text-indigo-600 border-indigo-600' : 'text-slate-500 border-transparent'}">${t}</button>`).join('')}
+        ${[['orders', '訂單'], ['tally', '叫貨統計'], ['purchase', '下單紀錄'], ['setup', '團與商品設定']].map(([k, t]) => `<button data-view="${k}" class="shrink-0 px-4 py-2.5 font-bold text-sm -mb-0.5 border-b-[3px] ${S.view === k ? 'text-indigo-600 border-indigo-600' : 'text-slate-500 border-transparent'}">${t}</button>`).join('')}
     </div>
-    ${S.view === 'orders' ? ordersView(g) : S.view === 'tally' ? tallyView(g) : setupView(g)}`;
+    ${S.view === 'orders' ? ordersView(g) : S.view === 'tally' ? tallyView(g) : S.view === 'purchase' ? purchaseView(g) : setupView(g)}`;
 }
 
 function ordersView(g) {
@@ -176,6 +176,74 @@ function tally(g) {
     const order = prodsOf(g.id).map(p => p.id);
     return Object.entries(t).sort((a, b) => (order.indexOf(a[0]) + 1 || 999) - (order.indexOf(b[0]) + 1 || 999));
 }
+/* ---------- 下單紀錄：已向通路下單的數量 ---------- */
+function purchasesOf(gid) { return (S.data.purchases || []).filter(x => x.gid === gid).sort((a, b) => a.createdAt - b.createdAt); }
+// 需求（客人訂單）對照已下單數量，依商品＋款式列出
+function purchaseCompare(g) {
+    const dem = Object.fromEntries(tally(g));
+    const ps = purchasesOf(g.id);
+    const rows = [];
+    prodsOf(g.id).forEach(p => {
+        const d = dem[p.id];
+        const sold = ps.filter(x => x.pid === p.id);
+        if (!p.variants) {
+            const need = d ? d.n : 0, bought = sold.reduce((s, x) => s + x.qty, 0);
+            if (need || bought) rows.push({ name: p.name, variant: '', need, bought });
+            return;
+        }
+        const keys = [...new Set([...optionsOf(p, g), ...(d ? Object.keys(d.v) : []), ...sold.map(x => x.variant)])].filter(Boolean);
+        keys.forEach(v => {
+            const need = d ? (d.v[v] || 0) : 0;
+            const bought = sold.filter(x => x.variant === v).reduce((s, x) => s + x.qty, 0);
+            if (need || bought) rows.push({ name: p.name, variant: v, need, bought });
+        });
+    });
+    return rows;
+}
+function purchaseView(g) {
+    const rows = purchaseCompare(g), ps = purchasesOf(g.id), prods = prodsOf(g.id);
+    const dr = S.pdraft || {};
+    const cur = prods.find(p => p.id === dr.pid) || prods[0];
+    const vOpts = cur && cur.variants ? optionsOf(cur, g) : [];
+    const editing = !!dr.id;
+    const channels = [...new Set((S.data.purchases || []).map(x => x.channel).filter(Boolean))];
+    const diff = r => {
+        const left = r.need - r.bought;
+        if (left > 0) return `<span class="text-amber-600 font-bold">還差 ${left}</span>`;
+        if (left === 0) return `<span class="text-emerald-600 font-bold">✓ 已下齊</span>`;
+        return `<span class="text-rose-600 font-bold">多下 ${-left}</span>`;
+    };
+    return `
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 mb-4 space-y-3">
+        <div class="text-sm font-bold">${editing ? '修改下單紀錄' : '新增下單紀錄（記錄已向通路下單的數量）'}</div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <label class="text-xs text-slate-500 col-span-2">通路<input id="pch" list="pchannels" value="${esc(dr.channel || '')}" placeholder="例：通路A" class="${INPUT} w-full"><datalist id="pchannels">${channels.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
+            <label class="text-xs text-slate-500 col-span-2">商品<select id="ppid" data-pd="pid" class="${INPUT} w-full">${prods.map(p => `<option value="${esc(p.id)}" ${cur && p.id === cur.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+            ${vOpts.length ? `<label class="text-xs text-slate-500 col-span-2">款式<select id="pvar" class="${INPUT} w-full">${vOpts.map(v => `<option ${v === dr.variant ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>` : ''}
+            <label class="text-xs text-slate-500">數量<input id="pqty" type="number" min="1" inputmode="numeric" value="${esc(dr.qty || '')}" class="${INPUT} w-full"></label>
+            <label class="text-xs text-slate-500 col-span-2 sm:col-span-4">備註（選填）<input id="pnote" value="${esc(dr.note || '')}" placeholder="例：第一批、已付款" class="${INPUT} w-full"></label>
+        </div>
+        <div class="flex gap-2">
+            <button data-act="savepurchase" class="${B_MAIN}">${editing ? '儲存修改' : '新增'}</button>
+            ${editing ? `<button data-act="cancelpurchase" class="${B_GHOST}">取消修改</button>` : ''}
+        </div>
+    </div>
+    <h3 class="font-bold text-sm mb-2">對照：客人需求 vs 已下單</h3>
+    ${rows.length ? `<div class="overflow-x-auto mb-6"><table class="w-full bg-white rounded-xl overflow-hidden text-sm">
+        <thead><tr class="bg-slate-100 text-slate-500 text-left"><th class="p-3">商品</th><th class="p-3">款式</th><th class="p-3 text-right">需求</th><th class="p-3 text-right">已下單</th><th class="p-3">狀態</th></tr></thead>
+        <tbody class="divide-y divide-slate-100">${rows.map(r => `<tr><td class="p-3 font-bold">${esc(r.name)}</td><td class="p-3">${esc(r.variant)}</td><td class="p-3 text-right tabular-nums">${r.need}</td><td class="p-3 text-right tabular-nums">${r.bought}</td><td class="p-3 whitespace-nowrap">${diff(r)}</td></tr>`).join('')}</tbody>
+    </table></div>` : `<div class="text-center text-slate-400 bg-white border-2 border-dashed border-slate-200 rounded-2xl p-6 mb-6">還沒有需求或下單紀錄</div>`}
+    <h3 class="font-bold text-sm mb-2">下單紀錄（${ps.length} 筆）</h3>
+    ${ps.length ? `<div class="overflow-x-auto"><table class="w-full bg-white rounded-xl overflow-hidden text-sm">
+        <thead><tr class="bg-slate-100 text-slate-500 text-left"><th class="p-3">通路</th><th class="p-3">商品 / 款式</th><th class="p-3 text-right">數量</th><th class="p-3">備註</th><th class="p-3"></th></tr></thead>
+        <tbody class="divide-y divide-slate-100">${ps.map(x => {
+            const pn = (prods.find(p => p.id === x.pid) || { name: '（已刪除商品）' }).name;
+            return `<tr><td class="p-3 font-bold whitespace-nowrap">${esc(x.channel)}</td><td class="p-3">${esc(pn)}${x.variant ? ` <span class="text-indigo-600">${esc(x.variant)}</span>` : ''}</td><td class="p-3 text-right tabular-nums">${x.qty}</td><td class="p-3 text-slate-500">${esc(x.note)}</td>
+            <td class="p-3 whitespace-nowrap text-right"><button data-act="editpurchase" data-id="${esc(x.id)}" class="${B_GHOST} py-1 px-2">編輯</button> <button data-act="delpurchase" data-id="${esc(x.id)}" class="${B_DANGER} py-1 px-2">刪除</button></td></tr>`;
+        }).join('')}</tbody>
+    </table></div>` : `<div class="text-center text-slate-400 bg-white border-2 border-dashed border-slate-200 rounded-2xl p-6">還沒有下單紀錄</div>`}`;
+}
+
 function tallyView(g) {
     const rows = tally(g);
     const sortV = v => [...g.members.filter(m => v[m]), ...Object.keys(v).filter(m => !g.members.includes(m))];
@@ -521,7 +589,7 @@ async function quickSaveGroup(patch) {
 document.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) { if (e.target.id === 'ov') closeOv(); return; }
     const d = b.dataset;
-    if (d.g) { S.gid = d.g; S.view = 'orders'; S.sel.clear(); S.edit = null; render(); return; }
+    if (d.g) { S.gid = d.g; S.view = 'orders'; S.sel.clear(); S.edit = null; S.pdraft = null; render(); return; }
     if (d.view) { S.view = d.view; render(); return; }
     if (d.edit) { openOrder(d.edit); return; }
     if (d.pedit) { openPerson(d.pedit); return; }
@@ -600,6 +668,28 @@ document.addEventListener('click', async e => {
         if (!S.edit.confirmDel) { S.edit.confirmDel = true; render(); return; }
         try { await call('deleteGroup', { id: S.gid }); S.gid = null; S.edit = null; toast('已刪除'); await load(); } catch (e) { }
     }
+    if (a === 'savepurchase') {
+        const dr = S.pdraft || {};
+        const purchase = { id: dr.id, gid: S.gid, channel: $('#pch').value.trim(), pid: $('#ppid').value, variant: $('#pvar') ? $('#pvar').value : '', qty: +$('#pqty').value, note: $('#pnote').value.trim() };
+        try {
+            const r = await call('savePurchase', { purchase });
+            S.data.purchases = r.purchases;
+            S.pdraft = { channel: purchase.channel, pid: purchase.pid, variant: purchase.variant, qty: '', note: '' };
+            toast(dr.id ? '已修改' : '已新增下單紀錄'); render();
+        } catch (e) { }
+        return;
+    }
+    if (a === 'editpurchase') {
+        const r = S.data.purchases.find(x => x.id === d.id); if (!r) return;
+        S.pdraft = { id: r.id, channel: r.channel, pid: r.pid, variant: r.variant, qty: r.qty, note: r.note };
+        render(); $('#pqty').focus(); return;
+    }
+    if (a === 'cancelpurchase') { S.pdraft = null; render(); return; }
+    if (a === 'delpurchase') {
+        if (!confirm('刪除這筆下單紀錄？')) return;
+        try { await call('deletePurchase', { id: d.id }); S.data.purchases = S.data.purchases.filter(x => x.id !== d.id); if (S.pdraft && S.pdraft.id === d.id) S.pdraft = null; toast('已刪除'); render(); } catch (e) { }
+        return;
+    }
     if (a === 'copytally') {
         const g = G();
         copy(`${g.name} 叫貨清單\n` + tally(g).map(([, r]) => { const ks = Object.keys(r.v); return `${r.name} ×${r.n}` + (ks.length ? `（${ks.map(k => k + r.v[k]).join('、')}）` : ''); }).join('\n'));
@@ -611,6 +701,11 @@ document.addEventListener('click', async e => {
 
 document.addEventListener('change', async e => {
     const t = e.target, d = t.dataset;
+    if (d.pd === 'pid') {
+        // 換商品時款式選項跟著變，先保留已填的內容
+        S.pdraft = { ...(S.pdraft || {}), channel: $('#pch').value, qty: $('#pqty').value, note: $('#pnote').value, pid: t.value, variant: '' };
+        render(); return;
+    }
     if (d.ost) {
         try { await call('setStatus', { id: d.ost, status: t.value }); await load(); toast('已更新'); } catch (x) { }
         return;

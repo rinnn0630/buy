@@ -24,6 +24,8 @@ const SHEETS = {
   orders:   { name: '系統_訂單', cols: ['訂單ID', '團ID', '團名', '買家名', '狀態', '運費調整', '備註', '建立時間', '更新時間', '二補狀態'] },
   items:    { name: '系統_明細', cols: ['訂單ID', '商品ID', '團名', '買家名', '品名', '款式', '數量', '單價', '小計'] },
   settings: { name: '系統_設定', cols: ['項目', '內容'] },
+  // 已向通路（代購來源）下單的數量，用來對照客人需求還差多少
+  purchases: { name: '系統_下單紀錄', cols: ['紀錄ID', '團ID', '通路', '商品ID', '款式', '數量', '備註', '時間'] },
 };
 // 前台公告（存在「系統_設定」分頁，後台可以修改）
 const NOTICE_KEYS = { open: '換檔開放中', pending: '換檔待開放' };
@@ -75,6 +77,8 @@ function handle_(req) {
       saveCustomer: saveCustomer_,
       deleteCustomer: deleteCustomer_,
       deleteOrder: deleteOrder_,
+      savePurchase: savePurchase_,
+      deletePurchase: deletePurchase_,
     };
     if (pub[action]) return json_(Object.assign({ ok: true }, pub[action](req)));
     if (admin[action]) {
@@ -105,7 +109,7 @@ function checkAdmin_(pwd) {
 function sheet_(key) {
   const def = SHEETS[key];
   let sh = SpreadsheetApp.getActive().getSheetByName(def.name);
-  if (!sh && key === 'settings') sh = SpreadsheetApp.getActive().insertSheet(def.name);
+  if (!sh && (key === 'settings' || key === 'purchases')) sh = SpreadsheetApp.getActive().insertSheet(def.name);
   if (!sh) throw new Error('找不到分頁「' + def.name + '」，請先在 Apps Script 執行 setup()');
   // 新版本加了欄位時，自動補上標題列
   const head = sh.getRange(1, 1, 1, def.cols.length).getValues()[0];
@@ -292,6 +296,44 @@ function legacyLookup_(key) {
 
 /* ===================== 後台 ===================== */
 
+function purchaseOut_(r) {
+  return {
+    id: String(r['紀錄ID']), gid: String(r['團ID']), channel: String(r['通路'] || ''), pid: String(r['商品ID']),
+    variant: String(r['款式'] || ''), qty: num_(r['數量']), note: String(r['備註'] || ''),
+    createdAt: r['時間'] ? new Date(r['時間']).getTime() : 0,
+  };
+}
+// 新增或修改一筆「已下單」紀錄
+function savePurchase_(req) {
+  const p = req.purchase || {};
+  const gid = String(p.gid || '');
+  const channel = str_(p.channel, 40);
+  const qty = Math.floor(num_(p.qty));
+  if (!gid) throw new Error('請先選團');
+  if (!channel) throw new Error('請填通路');
+  if (qty < 1 || qty > 9999) throw new Error('數量要是 1 到 9999 之間的整數');
+  return withLock_(function () {
+    const prod = read_('products').map(productOut_).filter(function (x) { return x.id === String(p.pid) && x.gid === gid; })[0];
+    if (!prod) throw new Error('找不到這個團的商品');
+    const variant = prod.variants ? str_(p.variant, 40) : '';
+    const rows = read_('purchases');
+    const id = p.id ? String(p.id) : newId_('U');
+    let row = rows.filter(function (r) { return String(r['紀錄ID']) === id; })[0];
+    if (!row) { row = { '紀錄ID': id, '時間': new Date() }; rows.push(row); }
+    row['團ID'] = gid; row['通路'] = channel; row['商品ID'] = prod.id; row['款式'] = variant;
+    row['數量'] = qty; row['備註'] = str_(p.note, 200);
+    writeAll_('purchases', rows);
+    return { purchases: rows.map(purchaseOut_) };
+  });
+}
+function deletePurchase_(req) {
+  const id = String(req.id || '');
+  return withLock_(function () {
+    writeAll_('purchases', read_('purchases').filter(function (r) { return String(r['紀錄ID']) !== id; }));
+    return {};
+  });
+}
+
 function adminData_() {
   return {
     groups: read_('groups').map(groupOut_).sort(bySort_),
@@ -300,6 +342,7 @@ function adminData_() {
     items: read_('items').map(itemOut_),
     orderStatuses: ORDER_STATUSES, groupStatuses: GROUP_STATUSES, shipStatuses: SHIP_STATUSES, notice: notice_(),
     customers: customers_(),
+    purchases: read_('purchases').map(purchaseOut_),
   };
 }
 
@@ -357,6 +400,7 @@ function deleteGroup_(req) {
     writeAll_('items', read_('items').filter(function (i) { return !dropO[i['訂單ID']]; }));
     writeAll_('products', read_('products').filter(function (p) { return String(p['團ID']) !== gid; }));
     writeAll_('groups', read_('groups').filter(function (g) { return String(g['團ID']) !== gid; }));
+    writeAll_('purchases', read_('purchases').filter(function (r) { return String(r['團ID']) !== gid; }));
     return {};
   });
 }
