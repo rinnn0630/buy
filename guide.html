@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>燐的代購｜網站使用教學</title>
+<style>
+  :root { --ink:#1e293b; --soft:#64748b; --ice:#e0f2fe; --frost:#f1f5f9; --accent:#0ea5e9; --line:#e2e8f0; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif; color:var(--ink); background:#fff; line-height:1.7; }
+  main { max-width:640px; margin:0 auto; padding:28px 18px 60px; }
+  .back { display:inline-block; margin-bottom:14px; color:var(--accent); text-decoration:none; font-weight:700; }
+  h1 { font-size:26px; margin:0 0 6px; }
+  .lead { color:var(--soft); margin:0 0 24px; }
+  h2 { font-size:19px; margin:44px 0 10px; padding-bottom:6px; border-bottom:2px solid var(--ice); }
+  .step { display:grid; grid-template-columns:auto 1fr; gap:12px 16px; margin:18px 0; align-items:start; }
+  .num { width:30px; height:30px; border-radius:50%; background:var(--accent); color:#fff; font-weight:700; display:flex; align-items:center; justify-content:center; font-size:15px; }
+  .step p { margin:0; }
+  .step .tip { color:var(--soft); font-size:14px; margin-top:4px; }
+  .shot { grid-column:1 / -1; background:var(--frost); border:1px solid var(--line); border-radius:14px; padding:14px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:10px; }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .pill { font-size:13px; padding:3px 10px; border-radius:999px; background:var(--ice); color:#0369a1; white-space:nowrap; }
+  .btn { background:var(--accent); color:#fff; border:none; border-radius:10px; padding:9px 14px; font-weight:700; font-size:14px; white-space:nowrap; }
+  .stepper { display:flex; align-items:center; gap:8px; }
+  .stepper span { width:28px; height:28px; border:1px solid var(--line); border-radius:8px; display:inline-flex; align-items:center; justify-content:center; background:#fff; }
+  .field { border:1px solid #cbd5e1; border-radius:10px; padding:9px 12px; background:#fff; color:var(--soft); font-size:14px; }
+  .chip { display:inline-block; border:1px solid var(--line); border-radius:999px; padding:4px 11px; margin:3px 4px 3px 0; font-size:14px; background:#fff; }
+  .chip.on { background:var(--ice); border-color:#7dd3fc; }
+  .muted { color:var(--soft); font-size:13px; }
+  .cap { font-size:13px; color:var(--soft); margin:8px 2px 0; }
+  .bar { background:var(--ink); color:#fff; border-radius:12px; padding:10px 14px; display:flex; justify-content:space-between; align-items:center; margin-top:10px; font-size:14px; }
+  .note { background:#fffbeb; border:1px solid #fde68a; border-radius:12px; padding:12px 14px; font-size:14px; margin:14px 0; }
+  .status { display:flex; flex-wrap:wrap; gap:6px; }
+  .status .pill { background:var(--frost); color:var(--ink); }
+  .status .pill.now { background:var(--accent); color:#fff; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  td, th { border-bottom:1px solid var(--line); padding:7px 4px; text-align:left; }
+  .faq dt { font-weight:700; margin-top:14px; }
+  .faq dd { margin:4px 0 0; color:var(--soft); }
+</style>
+</head>
+<body>
+<main>
+
+<a class="back" href="index.html">← 回到首頁</a>
+<h1>燐的代購｜網站使用教學</h1>
+<p class="lead">不用再填表單，點選商品加入購物車、送出後就能隨時查進度。</p>
+
+<h2>一、選商品、加入購物車</h2>
+
+<div class="step">
+  <div class="num">1</div>
+  <p>在首頁找到要買的團，點開品項後選擇成員或款式，按<strong>＋</strong>加入購物車。</p>
+  <div class="shot">
+    <div class="card">
+      <div class="row"><strong>迷你照</strong><span class="pill">$30</span></div>
+      <div style="margin-top:8px"><span class="chip on">目黒蓮</span><span class="chip on">Snow Man</span><span class="chip">道枝駿佑</span></div>
+      <div class="muted" style="margin-top:4px">點成員名字就會加入購物車</div>
+    </div>
+    <p class="cap">範例：點選成員名字即加入</p>
+  </div>
+</div>
+
+<div class="step">
+  <div class="num">2</div>
+  <p>可以跨團挑選，不同團的商品會一起放在購物車裡。數量用 <strong>−／＋</strong> 調整。</p>
+  <div class="shot">
+    <div class="card">
+      <div class="row"><span><strong>J跨</strong>（迷你照）</span><span class="pill">2 件</span></div>
+      <div class="row" style="margin-top:8px"><span>目黒蓮</span><span class="stepper"><span>−</span><b>1</b><span>＋</span></span></div>
+    </div>
+    <div class="card">
+      <div class="row"><span><strong>浪花巡演</strong>（立牌）</span><span class="pill">1 件</span></div>
+      <div class="row" style="margin-top:8px"><span>渡邊翔太</span><span class="stepper"><span>−</span><b>1</b><span>＋</span></span></div>
+    </div>
+    <div class="bar"><span>購物車合計</span><b>NT$ 390</b></div>
+    <p class="cap">範例：購物車可同時放入多個團的商品</p>
+  </div>
+</div>
+
+<div class="step">
+  <div class="num">3</div>
+  <p>確認購物車內容後，填寫 <strong>FB 用戶名稱</strong>（之後查詢用，請填跟我私訊時相同的名字），有需要可以在備註寫想併寄或想問的事，再按<strong>送出訂單</strong>。</p>
+  <div class="shot">
+    <div class="field" style="margin-bottom:8px">FB 用戶名稱</div>
+    <div class="field">備註（選填）：例如想併寄、有問題想問</div>
+    <div class="bar" style="margin-top:10px"><span>送出後訂單會顯示「待確認」</span><span class="btn" style="padding:6px 12px">送出訂單</span></div>
+  </div>
+  <div class="tip" style="grid-column:2">送出後如果不想要了，要儘早私訊我。</div>
+</div>
+
+<div class="note">
+  <strong>小提醒</strong>：購物車會記住你選過的東西（存在這台手機或電腦的瀏覽器裡），換裝置就不會帶過去。送出後購物車會清空。
+</div>
+
+<h2>二、確認訂單與匯款</h2>
+
+<div class="step">
+  <div class="num">4</div>
+  <p>送出後訂單是<strong>「待確認」</strong>。我確認品項和數量後會私訊通知你，訂單改為<strong>「待匯款」</strong>。</p>
+  <div class="shot">
+    <div class="status">
+      <span class="pill now">待確認</span><span class="pill">待匯款</span><span class="pill">已匯款</span><span class="pill">已下單</span><span class="pill">已到貨</span><span class="pill">已寄件</span>
+    </div>
+    <p class="cap">訂單狀態會依序更新，可以隨時到「查訂單」確認</p>
+  </div>
+</div>
+
+<div class="step">
+  <div class="num">5</div>
+  <p>看到通知後依我私訊給的匯款方式付款，<strong>匯款後回傳憑證</strong>：轉帳請傳截圖或複製文字，無卡存款請拍收據。</p>
+</div>
+
+<h2>三、查詢我的訂單</h2>
+
+<div class="step">
+  <div class="num">6</div>
+  <p>點上方的<strong>「查訂單」</strong>，輸入下單時填的名稱，就能看到自己所有的訂單。</p>
+  <div class="shot">
+    <div class="field" style="margin-bottom:8px">你的名稱</div>
+    <div class="btn" style="display:inline-block">查詢我的訂單</div>
+    <div class="card" style="margin-top:12px">
+      <div class="row"><strong>J跨 訂單</strong><span class="pill">待匯款</span></div>
+      <div class="muted" style="margin-top:6px">迷你照：目黒蓮、Snow Man</div>
+      <div class="row" style="margin-top:8px"><span>商品金額</span><b>NT$ 60</b></div>
+    </div>
+  </div>
+  <div class="tip" style="grid-column:2">查不到的話，請確認名稱是否和下單時一樣。</div>
+</div>
+
+<div class="step">
+  <div class="num">7</div>
+  <p>訂單內會顯示<strong>商品金額</strong>和<strong>二補運費</strong>（日本運費會在結算後另外計算）。二補運費如果還沒付，會顯示「待付」，付款後會更新為「已付」。</p>
+</div>
+
+<h2>四、看進度與試算運費</h2>
+
+<div class="step">
+  <div class="num">8</div>
+  <p>點上方的<strong>「進度」</strong>可以看各團目前在哪個階段，例如開團中、待下單、已下單、運送中、已抵台。</p>
+  <div class="shot">
+    <table>
+      <tr><th>團</th><th>狀態</th></tr>
+      <tr><td>J跨</td><td>開團中</td></tr>
+      <tr><td>浪花巡演</td><td>已下單</td></tr>
+      <tr><td>雪蛋巡</td><td>運送中</td></tr>
+    </table>
+  </div>
+</div>
+
+<div class="step">
+  <div class="num">9</div>
+  <p>想先估算運費，可以到<strong>「運費」</strong>頁面，依照商品種類和數量輸入，會自動算出日本段與國際段的運費。</p>
+  <div class="shot">
+    <div class="card">
+      <div class="row"><span>迷你照 × 3</span><span class="stepper"><span>−</span><b>3</b><span>＋</span></span></div>
+    </div>
+    <div class="bar"><span>試算總運費</span><b>NT$ ——</b></div>
+    <p class="cap">範例：數字依輸入即時更新</p>
+  </div>
+</div>
+
+<h2>五、其他</h2>
+
+<div class="step">
+  <div class="num">10</div>
+  <p>點上方的<strong>「須知」</strong>可以看跟團須知與換檔須知。下單前建議先看一次。</p>
+</div>
+
+<h2>常見問題</h2>
+<dl class="faq">
+  <dt>可以一次買不同團的東西嗎？</dt>
+  <dd>可以。購物車可以跨團挑選，最後一次送出，系統會依團分開建立訂單。</dd>
+  <dt>送出後可以改數量或取消嗎？</dt>
+  <dd>在我確認前可以追加或取消。已通知匯款後如要取消，請儘早私訊我，詳細規定請見「須知」。</dd>
+  <dt>我的訂單查不到？</dt>
+  <dd>請確認查詢的名稱和下單時填的 FB 用戶名稱相同。仍然查不到的話，私訊我協助確認。</dd>
+  <dt>熱門品項還有名額嗎？</dt>
+  <dd>熱門品項請先私訊確認是否還有名額。</dd>
+</dl>
+
+</main>
+</body>
+</html>
