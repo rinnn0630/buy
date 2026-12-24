@@ -1103,7 +1103,7 @@ document.addEventListener('click', async e => {
         const v = k => $('#wh_' + k).value.trim();
         const warehouse = { id: S.whdraft && S.whdraft.id, name: v('name'), zip: v('zip'), address: v('address'), phone: v('phone'), note: v('note'), website: v('website') };
         if (!warehouse.name) { toast('請填倉庫名稱'); return; }
-        try { const r = await call('saveWarehouse', { warehouse }); S.data.warehouses = r.warehouses; S.whdraft = null; closeOv(); toast('已儲存倉庫'); render(); } catch (e) { }
+        try { const r = await call('saveWarehouse', { warehouse }); S.data.warehouses = r.warehouses; S.whdraft = null; closeOv(); toast('已儲存'); render(); } catch (e) { }
         return;
     }
     if (a === 'impnew') { openImpModal(); return; }
