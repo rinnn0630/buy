@@ -820,17 +820,24 @@ async function batchExport() {
             document.head.appendChild(s);
         });
     }
-    const shopRows = chosen.map(r => ['常溫', r.shop, '', '', '不限', '', '', '', '', '', 0, '', '', '', '', '', '', '']);
-    const prodRows = chosen.map(r => [r.shop, r.item, '', r.groups.join('、'), '一組', 1, r.fee, '', '新品', '', '']);
-    const wb = XLSX.utils.book_new();
-    // 版面和範本一樣：標題列在第 1～5 列，欄位名稱在第 6 列，資料從第 7 列開始
+    // 賣貨便每個匯入檔最多 10 個賣場，超過就分成多個檔案
+    const PER_FILE = 10;
+    const parts = [];
+    for (let i = 0; i < chosen.length; i += PER_FILE) parts.push(chosen.slice(i, i + PER_FILE));
     const head = (title, sub) => [[title], ...sub.map(x => [x]), []];
     const shopHead = head('賣貨便- 賣場匯入檢核', ['請在本檔案填入商品資料，一次最多可以上傳 10 筆賣場資料', '按下 「驗證」 後，會協助您檢查資料格式。', '【註：若整筆資料不要，請選取整列後按右鍵刪除】', '違規字規範請參照 賣貨便禁止和限制商品政策']);
     const prodHead = head('賣貨便- 單規格商品匯入檢核', ['請在本檔案填入商品資料，單個賣場最多可以上傳 100 筆商品資料', '按下 「驗證」 後，會協助您檢查資料格式。', '【註：若整筆資料不要，請選取整列後按右鍵刪除】', '違規字規範請參照 賣貨便禁止和限制商品政策']);
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([...shopHead, SHOP_COLS, ...shopRows]), '賣場匯入');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([...prodHead, PROD_COLS, ...prodRows]), '單規格商品匯入');
-    XLSX.writeFile(wb, `賣貨便_批次上架_${new Date().toISOString().slice(0, 10)}.xlsx`);
-    toast(`已匯出 ${chosen.length} 個賣場`);
+    const date = new Date().toISOString().slice(0, 10);
+    if (parts.length > 1 && !confirm(`共 ${chosen.length} 個賣場，會分成 ${parts.length} 個檔案（每檔最多 10 個賣場），要全部下載嗎？`)) return;
+    parts.forEach((part, idx) => {
+        const shopRows = part.map(r => ['常溫', r.shop, '', '', '不限', '', '', '', '', '', 0, '', '', '', '', '', '', '']);
+        const prodRows = part.map(r => [r.shop, r.item, '', r.groups.join('、'), '一組', 1, r.fee, '', '新品', '', '']);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([...shopHead, SHOP_COLS, ...shopRows]), '賣場匯入');
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([...prodHead, PROD_COLS, ...prodRows]), '單規格商品匯入');
+        XLSX.writeFile(wb, `賣貨便_批次上架_${date}${parts.length > 1 ? '_' + (idx + 1) : ''}.xlsx`);
+    });
+    toast(`已匯出 ${chosen.length} 個賣場（${parts.length} 個檔案）`);
 }
 
 /* ---------- 事件 ---------- */
