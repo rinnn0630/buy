@@ -319,7 +319,7 @@ function warehouseView() {
             <button data-act="whnew" class="${B_MAIN} shrink-0">＋ 新增倉庫</button>
         </div>
         ${list.length ? list.map(w => {
-            const gs = S.data.groups.filter(g => g.warehouseId === w.id).map(g => g.name);
+            const gs = S.data.groups.filter(g => g.warehouseId === w.id).map(g => groupLabel(g));
             return `<article class="bg-white rounded-2xl border border-slate-200 p-4 space-y-2">
                 <div><b>${esc(w.name)}</b></div>
                 ${w.address || w.zip ? `<div class="text-sm whitespace-pre-wrap">${w.zip ? `〒${esc(w.zip)} ` : ''}${esc(w.address)}</div>` : ''}
