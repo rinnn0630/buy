@@ -312,23 +312,11 @@ function purchaseView(g) {
 
 /* ---------- 倉庫地址（集運倉庫的轉運資料） ---------- */
 function warehouseView() {
-    const list = S.data.warehouses || [], dr = S.whdraft || {};
-    const inp = (k, label, ph, tag) => `<label class="block"><span class="text-sm font-bold">${label}</span>${tag === 'textarea'
-        ? `<textarea id="wh_${k}" rows="3" placeholder="${ph}" class="${INPUT} w-full mt-1">${esc(dr[k] || '')}</textarea>`
-        : `<input id="wh_${k}" value="${esc(dr[k] || '')}" placeholder="${ph}" class="${INPUT} w-full mt-1">`}</label>`;
+    const list = S.data.warehouses || [];
     return `<div class="max-w-2xl mx-auto space-y-4">
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-            <div class="font-bold text-sm">${dr.id ? '編輯倉庫' : '新增倉庫'}</div>
-            <p class="text-xs text-slate-500">存各個集運倉庫的轉運地址。團的設定裡選「寄送倉庫」，就能在那個團的下單頁看到。只給你自己看，不會出現在前台。</p>
-            ${inp('name', '倉庫名稱（必填）', '例：Tenso 倉庫 A')}
-            ${inp('zip', '郵遞區號', '例：100-0001')}
-            ${inp('address', '轉運地址', '完整地址（含收件人）', 'textarea')}
-            ${inp('phone', '電話', '例：0900-000-000')}
-            ${inp('note', '備註', '例：寄件人要寫客人名字')}
-            <div class="flex gap-2">
-                <button data-act="whsave" class="${B_MAIN}">${dr.id ? '儲存修改' : '新增倉庫'}</button>
-                ${dr.id ? `<button data-act="whcancel" class="${B_GHOST}">取消</button>` : ''}
-            </div>
+        <div class="flex items-center justify-between gap-3">
+            <p class="text-xs text-slate-500">存各個集運倉庫的轉運地址，只給你自己看，不會出現在前台。</p>
+            <button data-act="whnew" class="${B_MAIN} shrink-0">＋ 新增倉庫</button>
         </div>
         ${list.length ? list.map(w => {
             const gs = S.data.groups.filter(g => g.warehouseId === w.id).map(g => g.name);
@@ -337,15 +325,36 @@ function warehouseView() {
                 ${w.address || w.zip ? `<div class="text-sm whitespace-pre-wrap">${w.zip ? `〒${esc(w.zip)} ` : ''}${esc(w.address)}</div>` : ''}
                 ${w.phone ? `<div class="text-sm">電話：${esc(w.phone)}</div>` : ''}
                 ${w.note ? `<div class="text-xs text-slate-500">${esc(w.note)}</div>` : ''}
-                <div class="text-xs text-slate-500">使用這個倉庫的團：${gs.length ? esc(gs.join('、')) : '（還沒有）'}</div>
+                <div class="text-sm pt-1 border-t border-slate-100"><span class="font-bold">寄到這裡的團：</span>${gs.length ? esc(gs.join('、')) : '<span class="text-slate-400">（還沒有）</span>'}</div>
                 <div class="flex flex-wrap gap-2 pt-1">
                     <button data-act="whcopy" data-copytext="${esc([w.name, (w.zip ? '〒' + w.zip + ' ' : '') + w.address, w.phone].filter(Boolean).join('\n'))}" class="${B_GHOST} py-1">複製地址</button>
                     <button data-act="whedit" data-id="${esc(w.id)}" class="${B_GHOST} py-1">編輯</button>
                     <button data-act="whdel" data-id="${esc(w.id)}" class="${B_DANGER} py-1">刪除</button>
                 </div>
             </article>`;
-        }).join('') : `<div class="text-center text-slate-400 bg-white border-2 border-dashed border-slate-200 rounded-2xl p-6">還沒有倉庫，用上面的表單新增</div>`}
+        }).join('') : `<div class="text-center text-slate-400 bg-white border-2 border-dashed border-slate-200 rounded-2xl p-6">還沒有倉庫，按上面的「＋ 新增倉庫」</div>`}
     </div>`;
+}
+// 新增／編輯倉庫的彈出視窗（填完按儲存才關閉）
+function openWhModal() {
+    const dr = S.whdraft || {};
+    const inp = (k, label, ph, tag) => `<label class="block"><span class="text-sm font-bold">${label}</span>${tag === 'textarea'
+        ? `<textarea id="wh_${k}" rows="3" placeholder="${ph}" class="${INPUT} w-full mt-1">${esc(dr[k] || '')}</textarea>`
+        : `<input id="wh_${k}" value="${esc(dr[k] || '')}" placeholder="${ph}" class="${INPUT} w-full mt-1">`}</label>`;
+    $('#dlg').innerHTML = `<div class="flex items-center justify-between mb-3"><h3 class="text-lg font-bold">${dr.id ? '編輯倉庫' : '新增倉庫'}</h3><button data-act="whcancel" class="${B_GHOST} py-1" aria-label="關閉">✕</button></div>
+        <div class="space-y-3">
+            ${inp('name', '倉庫名稱（必填）', '例：Tenso 倉庫 A')}
+            ${inp('zip', '郵遞區號', '例：100-0001')}
+            ${inp('address', '轉運地址', '完整地址（含收件人）', 'textarea')}
+            ${inp('phone', '電話', '例：0900-000-000')}
+            ${inp('note', '備註', '例：寄件人要寫客人名字')}
+        </div>
+        <div class="flex gap-2 mt-4">
+            <button data-act="whsave" class="${B_MAIN}">${dr.id ? '儲存修改' : '新增倉庫'}</button>
+            <button data-act="whcancel" class="${B_GHOST}">取消</button>
+        </div>`;
+    $('#ov').classList.remove('hidden'); $('#ov').classList.add('flex');
+    setTimeout(() => $('#wh_name') && $('#wh_name').focus(), 50);
 }
 
 function tallyView(g) {
@@ -1033,11 +1042,13 @@ document.addEventListener('click', async e => {
     if (a === 'whsave') {
         const v = k => $('#wh_' + k).value.trim();
         const warehouse = { id: S.whdraft && S.whdraft.id, name: v('name'), zip: v('zip'), address: v('address'), phone: v('phone'), note: v('note') };
-        try { const r = await call('saveWarehouse', { warehouse }); S.data.warehouses = r.warehouses; S.whdraft = null; toast('已儲存倉庫'); render(); } catch (e) { }
+        if (!warehouse.name) { toast('請填倉庫名稱'); return; }
+        try { const r = await call('saveWarehouse', { warehouse }); S.data.warehouses = r.warehouses; S.whdraft = null; closeOv(); toast('已儲存倉庫'); render(); } catch (e) { }
         return;
     }
-    if (a === 'whedit') { const w = S.data.warehouses.find(x => x.id === d.id); if (w) { S.whdraft = { ...w }; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); } return; }
-    if (a === 'whcancel') { S.whdraft = null; render(); return; }
+    if (a === 'whnew') { S.whdraft = null; openWhModal(); return; }
+    if (a === 'whedit') { const w = S.data.warehouses.find(x => x.id === d.id); if (w) { S.whdraft = { ...w }; openWhModal(); } return; }
+    if (a === 'whcancel') { S.whdraft = null; closeOv(); return; }
     if (a === 'whdel') {
         const gs = S.data.groups.filter(g => g.warehouseId === d.id).length;
         if (!confirm(`刪除這個倉庫？${gs ? `（有 ${gs} 個團正在用，會改成未設定）` : ''}`)) return;
