@@ -22,7 +22,7 @@ function ticketHtml(o) {
             <div class="flex flex-wrap items-start justify-between gap-2">
                 <div>
                     <h3 class="text-xl font-black leading-tight">${esc(o.group)}</h3>
-                    ${o.groupStatus ? `<p class="text-xs text-ink-soft mt-1">大團${esc(o.groupStatus)}${o.eta ? '，預計 ' + esc(o.eta) + ' 運回' : ''}</p>` : ''}
+                    ${o.groupStatus ? `<p class="text-xs text-ink-soft mt-1">大團${esc(o.groupStatus)}${o.eta ? '，日本出貨 ' + esc(o.eta) : ''}</p>` : ''}
                 </div>
                 <span class="px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap ${STATUS_COLORS[o.status] || 'bg-ice text-ink-soft'}">${esc(o.status)}</span>
             </div>

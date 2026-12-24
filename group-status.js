@@ -29,7 +29,7 @@ function renderGroupTable() {
             </div>
             <div class="text-right shrink-0">
                 <span class="inline-block px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap ${GROUP_STATUS_COLORS[g.status] || 'bg-ice text-ink-soft'}">${esc(g.status || '未定')}</span>
-                ${g.eta ? `<p class="text-xs text-ink-soft mt-1 whitespace-nowrap">${esc(g.eta)} 運回</p>` : ''}
+                ${g.eta ? `<p class="text-xs text-ink-soft mt-1 whitespace-nowrap">日本出貨：${esc(g.eta)}</p>` : ''}
             </div>
         </div>`).join('');
 }
