@@ -126,6 +126,12 @@ function sheet_(key) {
   return sh;
 }
 
+// 日本出貨時間：若試算表已自動轉成日期，依台北時間顯示成「2月17日」
+function etaOut_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, 'Asia/Taipei', 'M月d日');
+  return String(v || '');
+}
+
 function read_(key) {
   const def = SHEETS[key], sh = sheet_(key);
   const n = sh.getLastRow() - 1;
@@ -173,7 +179,7 @@ const optionList_ = function (v) {
 function groupOut_(g) {
   return {
     id: String(g['團ID']), name: String(g['團名']), status: String(g['狀態'] || ''),
-    eta: String(g['運回時間'] || ''), shipNote: String(g['二補說明'] || ''),
+    eta: etaOut_(g['運回時間']), shipNote: String(g['二補說明'] || ''),
     open: bool_(g['開放下單']), members: members_(g), sort: num_(g['排序']), warehouseId: String(g['倉庫ID'] || ''),
     createdAt: g['建立時間'] ? new Date(g['建立時間']).getTime() : 0,
   };
@@ -447,7 +453,8 @@ function saveGroup_(req) {
     if (!row) { row = { '團ID': gid, '建立時間': new Date() }; groups.push(row); }
     row['團名'] = name;
     row['狀態'] = GROUP_STATUSES.indexOf(g.status) >= 0 ? g.status : '開團中';
-    row['運回時間'] = str_(g.eta, 60);
+    // 前面加單引號，讓試算表把「2月17日」之類的字存成文字，不會自動轉成日期
+    row['運回時間'] = str_(g.eta, 60) ? "'" + str_(g.eta, 60) : '';
     row['二補說明'] = str_(g.shipNote, 500);
     row['開放下單'] = !!g.open;
     row['成員'] = (Array.isArray(g.members) ? g.members : []).map(function (m) { return str_(m, 40); }).filter(String).join(',');
