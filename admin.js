@@ -824,7 +824,8 @@ async function batchExport() {
     const PER_FILE = 10;
     const parts = [];
     for (let i = 0; i < chosen.length; i += PER_FILE) parts.push(chosen.slice(i, i + PER_FILE));
-    const head = (title, sub) => [[title], ...sub.map(x => [x]), []];
+    // 範本版面：第 1 列標題、第 2～5 列說明、第 6 列欄位名稱、第 7 列開始資料（中間不留空列）
+    const head = (title, sub) => [[title], ...sub.map(x => [x])];
     const shopHead = head('賣貨便- 賣場匯入檢核', ['請在本檔案填入商品資料，一次最多可以上傳 10 筆賣場資料', '按下 「驗證」 後，會協助您檢查資料格式。', '【註：若整筆資料不要，請選取整列後按右鍵刪除】', '違規字規範請參照 賣貨便禁止和限制商品政策']);
     const prodHead = head('賣貨便- 單規格商品匯入檢核', ['請在本檔案填入商品資料，單個賣場最多可以上傳 100 筆商品資料', '按下 「驗證」 後，會協助您檢查資料格式。', '【註：若整筆資料不要，請選取整列後按右鍵刪除】', '違規字規範請參照 賣貨便禁止和限制商品政策']);
     const date = new Date().toISOString().slice(0, 10);
