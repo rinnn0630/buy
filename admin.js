@@ -823,8 +823,12 @@ async function batchExport() {
     const shopRows = chosen.map(r => ['常溫', r.shop, '', '', '不限', '', '', '', '', '', 0, '', '', '', '', '', '', '']);
     const prodRows = chosen.map(r => [r.shop, r.item, '', r.groups.join('、'), '一組', 1, r.fee, '', '新品', '', '']);
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([SHOP_COLS, ...shopRows]), '賣場匯入');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([PROD_COLS, ...prodRows]), '單規格商品匯入');
+    // 版面和範本一樣：標題列在第 1～5 列，欄位名稱在第 6 列，資料從第 7 列開始
+    const head = (title, sub) => [[title], ...sub.map(x => [x]), []];
+    const shopHead = head('賣貨便- 賣場匯入檢核', ['請在本檔案填入商品資料，一次最多可以上傳 10 筆賣場資料', '按下 「驗證」 後，會協助您檢查資料格式。', '【註：若整筆資料不要，請選取整列後按右鍵刪除】', '違規字規範請參照 賣貨便禁止和限制商品政策']);
+    const prodHead = head('賣貨便- 單規格商品匯入檢核', ['請在本檔案填入商品資料，單個賣場最多可以上傳 100 筆商品資料', '按下 「驗證」 後，會協助您檢查資料格式。', '【註：若整筆資料不要，請選取整列後按右鍵刪除】', '違規字規範請參照 賣貨便禁止和限制商品政策']);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([...shopHead, SHOP_COLS, ...shopRows]), '賣場匯入');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([...prodHead, PROD_COLS, ...prodRows]), '單規格商品匯入');
     XLSX.writeFile(wb, `賣貨便_批次上架_${new Date().toISOString().slice(0, 10)}.xlsx`);
     toast(`已匯出 ${chosen.length} 個賣場`);
 }
