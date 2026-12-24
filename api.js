@@ -66,3 +66,6 @@ function groupLines(lines) {
 function groupText(g) {
     return g.name + (g.parts.length ? '：' + g.parts.join('、') : (g.qty > 1 ? ' ×' + g.qty : ''));
 }
+
+// 團名後面附上日本出貨時間，例：浪花12單（2/17）（只用在畫面顯示，不影響訂單文字）
+function groupLabel(g) { return g.name + (g.eta ? `（${g.eta}）` : ''); }
