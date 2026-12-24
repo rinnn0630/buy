@@ -41,6 +41,7 @@ async function call(action, data) {
     $('#syncText').textContent = '儲存中…';
     try {
         const r = await api(action, { ...data, password: S.pwd });
+        $('#syncText').textContent = '已同步 ' + new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
         return r;
     } catch (e) {
         toast(e.message); $('#syncText').textContent = '⚠️ ' + e.message;
