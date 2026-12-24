@@ -857,23 +857,28 @@ function fillSheet(ws, startRow, rows, ncols) {
 }
 
 /* ---------- 團分頁拖曳排序 ---------- */
-// 滑鼠：按住拖動；手機：長按約 0.35 秒再拖動（短滑動仍然是橫向捲動分頁列）
+// 拖曳時只改順序資料再重畫分頁（不直接搬 DOM），避免畫面出現重複的分頁
+// 滑鼠：按住拖動；手機：長按約 0.35 秒再拖動（短滑動仍是橫向捲動分頁列）
 let tabDrag = null, suppressTabClick = false;
-const groupTabs = () => [...$('#tabs').querySelectorAll('button[data-g]:not([data-g^="__"])')];
-document.addEventListener('pointerdown', e => {
-    const b = e.target.closest('#tabs button[data-g]');
-    if (!b || b.dataset.g.startsWith('__') || e.button > 0) return;
-    tabDrag = { el: b, x: e.clientX, id: e.pointerId, type: e.pointerType, started: false, timer: null };
-    if (e.pointerType === 'touch') tabDrag.timer = setTimeout(startTabDrag, 350);
-});
+const tabBtn = e => e.target.closest('#tabs button[data-g]');
 document.addEventListener('contextmenu', e => { if (tabDrag && tabDrag.started) e.preventDefault(); });
 document.addEventListener('selectstart', e => { if (tabDrag && tabDrag.started) e.preventDefault(); });
+document.addEventListener('pointerdown', e => {
+    const b = tabBtn(e);
+    if (!b || b.dataset.g.startsWith('__') || e.button > 0) return;
+    tabDrag = { id: b.dataset.g, x: e.clientX, type: e.pointerType, started: false, timer: null };
+    if (e.pointerType === 'touch') tabDrag.timer = setTimeout(startTabDrag, 350);
+});
+function markDragging() {
+    if (!tabDrag) return;
+    const el = $('#tabs').querySelector(`button[data-g="${CSS.escape(tabDrag.id)}"]`);
+    if (el) el.classList.add('opacity-60', 'ring-2', 'ring-amber-300');
+}
 function startTabDrag() {
     if (!tabDrag || tabDrag.started) return;
     tabDrag.started = true;
     try { window.getSelection().removeAllRanges(); } catch (err) { }
-    tabDrag.el.classList.add('opacity-60', 'ring-2', 'ring-amber-300');
-    try { tabDrag.el.setPointerCapture(tabDrag.id); } catch (err) { }
+    markDragging();
 }
 document.addEventListener('pointermove', e => {
     if (!tabDrag) return;
@@ -882,33 +887,39 @@ document.addEventListener('pointermove', e => {
         if (Math.abs(e.clientX - tabDrag.x) < 6) return;
         startTabDrag();
     }
-    const others = groupTabs().filter(x => x !== tabDrag.el);
-    if (!others.length) return;
-    const target = others.find(x => { const r = x.getBoundingClientRect(); return e.clientX < r.left + r.width / 2; });
-    if (target) { if (target.previousElementSibling !== tabDrag.el) target.parentNode.insertBefore(tabDrag.el, target); return; }
-    const last = others[others.length - 1];
-    if (last.nextElementSibling !== tabDrag.el) last.parentNode.insertBefore(tabDrag.el, last.nextElementSibling);
+    // 依滑鼠位置算出新順序（只在 S.data.groups 內調整，不動 DOM）
+    const tabEls = [...$('#tabs').querySelectorAll('button[data-g]:not([data-g^="__"])')].filter(x => x.dataset.g !== tabDrag.id);
+    let idx = tabEls.findIndex(x => { const r = x.getBoundingClientRect(); return e.clientX < r.left + r.width / 2; });
+    if (idx < 0) idx = tabEls.length;
+    const ids = tabEls.map(x => x.dataset.g);
+    ids.splice(idx, 0, tabDrag.id);
+    const gs = S.data.groups;
+    const cur = gs.map(g => g.id);
+    // 已結團（不顯示在分頁）的團保留在原位置之後
+    const visibleCur = cur.filter(id => ids.includes(id));
+    if (ids.join() === visibleCur.join()) return;
+    const hidden = gs.filter(g => !ids.includes(g.id));
+    const byId = Object.fromEntries(gs.map(g => [g.id, g]));
+    S.data.groups = [...ids.map(id => byId[id]), ...hidden];
+    render();
+    markDragging();
 });
 async function endTabDrag() {
     if (!tabDrag) return;
     clearTimeout(tabDrag.timer);
     const was = tabDrag; tabDrag = null;
     if (!was.started) return;
-    was.el.classList.remove('opacity-60', 'ring-2', 'ring-amber-300');
     suppressTabClick = true; setTimeout(() => { suppressTabClick = false; }, 400);
-    await saveGroupOrder(groupTabs().map(x => x.dataset.g));
+    await saveGroupOrder();
 }
 document.addEventListener('pointerup', endTabDrag);
 document.addEventListener('pointercancel', endTabDrag);
 document.addEventListener('click', e => {
     if (suppressTabClick && e.target.closest('#tabs')) { e.stopPropagation(); e.stopImmediatePropagation(); e.preventDefault(); }
 }, true);
-// 依新順序重新編號排序（已結團的團排在後面、順序不變），只存有變動的團
-async function saveGroupOrder(ids) {
-    const gs = S.data.groups;
-    const visible = ids.map(id => gs.find(g => g.id === id)).filter(Boolean);
-    const rest = gs.filter(g => !ids.includes(g.id));
-    const changed = [...visible, ...rest].map((g, i) => ({ g, sort: i + 1 })).filter(x => Number(x.g.sort) !== x.sort);
+// S.data.groups 已是新順序：重新編號，只存有變動的團
+async function saveGroupOrder() {
+    const changed = S.data.groups.map((g, i) => ({ g, sort: i + 1 })).filter(x => Number(x.g.sort) !== x.sort);
     if (!changed.length) return;
     try {
         for (const x of changed) await call('saveGroup', { group: { ...x.g, sort: x.sort }, products: prodsOf(x.g.id) });
