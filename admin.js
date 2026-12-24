@@ -85,7 +85,7 @@ const pill = s => `<span class="px-2 py-0.5 rounded-full text-xs font-semibold w
 function render() {
     const gs = S.data.groups;
     if (!['__cust', '__notice', '__people', '__wh', '__batch'].includes(S.gid) && !G()) S.gid = gs.length ? (gs.find(g => g.status !== '已結團') || gs[0]).id : null;
-    const tab = (id, label, sub) => `<button data-g="${esc(id)}" class="shrink-0 px-4 py-2.5 rounded-t-xl text-sm font-bold ${id === S.gid ? 'bg-slate-50 text-slate-800' : 'bg-slate-700 text-slate-200 hover:bg-slate-600'}">${label}${sub ? `<span class="ml-1.5 text-xs font-normal opacity-70">${sub}</span>` : ''}</button>`;
+    const tab = (id, label, sub) => `<button data-g="${esc(id)}" style="-webkit-touch-callout:none" class="select-none shrink-0 px-4 py-2.5 rounded-t-xl text-sm font-bold ${id === S.gid ? 'bg-slate-50 text-slate-800' : 'bg-slate-700 text-slate-200 hover:bg-slate-600'}">${label}${sub ? `<span class="ml-1.5 text-xs font-normal opacity-70">${sub}</span>` : ''}</button>`;
     $('#tabs').innerHTML = gs.filter(g => g.status !== '已結團' || g.id === S.gid).map(g => tab(g.id, esc(g.name), esc(g.status) + (g.open ? '・收單中' : ''))).join('')
         + `<button data-act="newgroup" class="shrink-0 px-4 py-2.5 rounded-t-xl text-sm font-bold border-2 border-dashed border-slate-500 border-b-0 text-slate-200">＋ 開新團</button>`
         + tab('__cust', '👥 客人總覽')
@@ -376,7 +376,6 @@ function setupView(g) {
         <div class="grid sm:grid-cols-2 gap-3">
             ${f('團名', `<input data-ef="name" value="${esc(e.name)}" class="${INPUT} w-full">`)}
             ${f('日本出貨時間', `<input data-ef="eta" value="${esc(e.eta)}" placeholder="例：2月上" class="${INPUT} w-full">`)}
-            ${f('團的排序（數字小的排前面；也可以直接在上方分頁拖曳）', `<input data-ef="sort" type="number" inputmode="numeric" value="${esc(e.sort ?? '')}" placeholder="例：1" class="${INPUT} w-full">`)}
             ${f('狀態', `<select data-ef="status" class="${INPUT} w-full">${GST().map(s => `<option ${s === e.status ? 'selected' : ''}>${s}</option>`).join('')}</select>`)}
             <label class="flex items-center gap-2 text-sm font-bold sm:mt-7"><input type="checkbox" data-ef="open" ${e.open ? 'checked' : ''} class="w-5 h-5 accent-teal-600"> 前台開放下單</label>
         </div>
@@ -867,9 +866,12 @@ document.addEventListener('pointerdown', e => {
     tabDrag = { el: b, x: e.clientX, id: e.pointerId, type: e.pointerType, started: false, timer: null };
     if (e.pointerType === 'touch') tabDrag.timer = setTimeout(startTabDrag, 350);
 });
+document.addEventListener('contextmenu', e => { if (tabDrag && tabDrag.started) e.preventDefault(); });
+document.addEventListener('selectstart', e => { if (tabDrag && tabDrag.started) e.preventDefault(); });
 function startTabDrag() {
     if (!tabDrag || tabDrag.started) return;
     tabDrag.started = true;
+    try { window.getSelection().removeAllRanges(); } catch (err) { }
     tabDrag.el.classList.add('opacity-60', 'ring-2', 'ring-amber-300');
     try { tabDrag.el.setPointerCapture(tabDrag.id); } catch (err) { }
 }
