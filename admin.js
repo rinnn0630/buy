@@ -6,7 +6,7 @@ const PRESETS = {
 };
 const S = {
     pwd: '', data: null, gid: null, view: 'orders', filter: '全部', skipPending: false,
-    sel: new Set(), cust: '', edit: null, pdraft: null, whdraft: null, bgid: null, bsel: new Set()
+    sel: new Set(), cust: '', edit: null, pdraft: null, whdraft: null, bgids: null, bsel: new Set()
 };
 let draft = null;
 
@@ -707,75 +707,82 @@ async function copy(t) {
     }
 }
 
-/* ---------- 批次上架（賣貨便匯入檔） ---------- */
-// 每張訂單 = 一個賣場：賣場名稱＝買家名（FB 名）、商品名稱＝訂購清單、價格＝二補金額
+/* ---------- 批次上架（賣貨品匯入檔） ---------- */
+// 一位客人一個賣場：賣場名稱＝買家名（FB 名），跨團的訂單合併；價格＝所有二補金額加總
 const SHOP_COLS = ['＊溫層', '＊賣場名稱', '賣場圖片(連結)', '賣場描述(文字)', '買家成交限制', '要求買家回饋資訊(一)', '要求買家回饋資訊(二)', '要求買家回饋資訊(三)', '要求買家回饋資訊(四)', '要求買家回饋資訊(五)', '＊固定運費', '滿額金額(一)', '滿額運費(一)', '滿額金額(二)', '滿額運費(二)', '滿額金額(三)', '滿額運費(三)', '其他描述'];
 const PROD_COLS = ['＊賣場名稱', '＊商品名稱', '商品圖片(連結)', '＊商品描述(文字)', '＊規格', '＊數量', '＊價格', '優惠價', '＊商品狀態', '單次下單上限', '最低下單數量'];
 
-function batchRows(g) {
-    const rows = ordersOf(g.id).filter(o => o.status !== '已取消').map(o => {
-        const c = calc(o);
-        const shop = (o.buyer || '').trim();
-        const item = groupLines(c.lines).map(groupText).join('／');
-        const fee = Math.round(c.ship);
+function batchRows(gids) {
+    const byName = new Map();
+    S.data.groups.filter(g => gids.has(g.id)).forEach(g => {
+        ordersOf(g.id).filter(o => o.status !== '已取消').forEach(o => {
+            const name = (o.buyer || '').trim();
+            const c = calc(o);
+            const row = byName.get(name) || { shop: name, entries: [], fee: 0, groups: [] };
+            const text = groupLines(c.lines).map(groupText).join('／');
+            if (text) row.entries.push({ gname: g.name, text });
+            row.fee += Math.round(c.ship);
+            if (!row.groups.includes(g.name)) row.groups.push(g.name);
+            byName.set(name, row);
+        });
+    });
+    return [...byName.values()].map(r => {
+        const item = r.entries.length > 1
+            ? r.entries.map(e => `${e.gname}：${e.text}`).join('／')
+            : (r.entries[0] ? r.entries[0].text : '');
         const problems = [];
-        if (!shop) problems.push('沒有賣場名稱');
-        if (shop.length > 20) problems.push('賣場名稱超過 20 字');
+        if (!r.shop) problems.push('沒有賣場名稱');
+        if (r.shop.length > 20) problems.push('賣場名稱超過 20 字');
         if (!item) problems.push('沒有訂購商品');
         if (item.length > 60) problems.push('商品名稱超過 60 字');
-        if (!(fee >= 1 && fee <= 20000)) problems.push('二補金額要在 1～20,000 之間');
-        return { o, shop, item, fee, problems };
+        if (!(r.fee >= 1 && r.fee <= 20000)) problems.push('二補金額要在 1～20,000 之間');
+        return { shop: r.shop, item, fee: r.fee, groups: r.groups, problems };
     });
-    rows.forEach(r => {
-        if (r.shop && rows.filter(x => x.shop === r.shop).length > 1) r.problems.push('賣場名稱重複');
-    });
-    return rows;
 }
 
 function batchCurrent() {
     const gs = S.data.groups;
-    const g = gs.find(x => x.id === S.bgid) || gs.find(x => x.status === '已抵台') || gs[0];
-    const rows = g ? batchRows(g) : [];
-    return { g, rows, ok: rows.filter(r => !r.problems.length) };
+    if (!S.bgids) S.bgids = new Set(gs.filter(g => g.status === '已抵台').map(g => g.id));
+    const rows = batchRows(S.bgids);
+    return { gs, rows, ok: rows.filter(r => !r.problems.length) };
 }
 
 function batchView() {
-    const gs = S.data.groups;
-    if (!gs.length) return `<div class="text-center bg-white border-2 border-dashed border-slate-200 rounded-2xl p-10 text-slate-500">還沒有任何團</div>`;
-    const { g, rows, ok } = batchCurrent();
-    const chosen = ok.filter(r => S.bsel.has(r.o.id));
+    if (!S.data.groups.length) return `<div class="text-center bg-white border-2 border-dashed border-slate-200 rounded-2xl p-10 text-slate-500">還沒有任何團</div>`;
+    const { gs, rows, ok } = batchCurrent();
+    const chosen = ok.filter(r => S.bsel.has(r.shop));
     const total = chosen.reduce((s, r) => s + r.fee, 0);
     const allOn = ok.length > 0 && chosen.length === ok.length;
+    const notArrived = gs.filter(g => S.bgids.has(g.id) && g.status !== '已抵台');
     return `<div class="space-y-4">
         <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
             <div class="font-bold text-sm">批次上架</div>
-            <p class="text-xs text-slate-500">勾選客人後匯出 Excel，賣場名稱是 FB 名（訂單的買家名）、商品名稱是訂購清單、價格是二補金額（數量 1、固定運費 0）。欄位順序和賣貨便範本相同，可以把資料貼到範本的「賣場匯入」與「單規格商品匯入」分頁。</p>
-            <label class="block"><span class="text-sm font-bold text-slate-700">選擇團</span>
-                <select data-bgroup class="${INPUT} w-full mt-1">${gs.map(x => `<option value="${esc(x.id)}" ${x.id === g.id ? 'selected' : ''}>${esc(x.name)}（${esc(x.status)}）</option>`).join('')}</select></label>
-            ${g.status !== '已抵台' ? `<div class="text-sm text-amber-700 bg-amber-50 rounded-lg px-3 py-2">這個團的狀態是「${esc(g.status)}」，還沒到貨（到貨請把團的狀態改成「已抵台」）。</div>` : ''}
+            <p class="text-xs text-slate-500">勾選要上架的團（預設是已抵台的團），同一位客人跨團的訂單會合併成一個賣場：賣場名稱是 FB 名，商品名稱是訂購清單，價格是各團二補加總（數量 1、固定運費 0）。欄位順序和賣貨便範本相同，可以把資料貼到範本的「賣場匯入」與「單規格商品匯入」分頁。</p>
+            <div class="flex flex-wrap gap-x-4 gap-y-2">${gs.map(g => `<label class="flex items-center gap-2 text-sm"><input type="checkbox" data-bgid="${esc(g.id)}" ${S.bgids.has(g.id) ? 'checked' : ''} class="w-5 h-5"> ${esc(g.name)}（${esc(g.status)}）</label>`).join('')}</div>
+            ${notArrived.length ? `<div class="text-sm text-amber-700 bg-amber-50 rounded-lg px-3 py-2">有選到還沒到貨的團：${esc(notArrived.map(g => g.name).join('、'))}</div>` : ''}
         </div>
         <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
             <div class="flex flex-wrap justify-between items-center gap-2">
-                <label class="flex items-center gap-2"><input type="checkbox" data-act="ballsel" class="w-5 h-5" ${allOn ? 'checked' : ''} ${ok.length ? '' : 'disabled'}> 全選（${ok.length} 筆可上架）</label>
-                <div class="text-sm">已選 <b>${chosen.length}</b> 筆・二補合計 <b class="font-mono">${money(total)}</b></div>
+                <label class="flex items-center gap-2"><input type="checkbox" data-act="ballsel" class="w-5 h-5" ${allOn ? 'checked' : ''} ${ok.length ? '' : 'disabled'}> 全選（${ok.length} 個賣場可上架）</label>
+                <div class="text-sm">已選 <b>${chosen.length}</b> 個賣場・二補合計 <b class="font-mono">${money(total)}</b></div>
             </div>
             ${rows.length ? rows.map(r => `<label class="flex gap-3 items-start p-3 rounded-xl border ${r.problems.length ? 'border-amber-300 bg-amber-50' : 'border-slate-200'}">
-                <input type="checkbox" data-bsel="${esc(r.o.id)}" ${r.problems.length ? 'disabled' : ''} ${S.bsel.has(r.o.id) ? 'checked' : ''} class="w-5 h-5 mt-1 shrink-0">
+                <input type="checkbox" data-bsel="${esc(r.shop)}" ${r.problems.length ? 'disabled' : ''} ${S.bsel.has(r.shop) ? 'checked' : ''} class="w-5 h-5 mt-1 shrink-0">
                 <div class="min-w-0 flex-1">
-                    <div class="font-bold break-words">${esc(r.shop || '（沒有名字）')}</div>
+                    <div class="font-bold break-words">${esc(r.shop || '（沒有名字）')}　<span class="text-xs font-normal text-slate-500">${esc(r.groups.join('、'))}</span></div>
                     <div class="text-sm text-slate-600 break-words">${esc(r.item || '（沒有商品）')}</div>
                     ${r.problems.length ? `<div class="text-xs text-amber-700">${esc(r.problems.join('、'))}</div>` : ''}
                 </div>
                 <div class="font-mono font-bold whitespace-nowrap">${money(r.fee)}</div>
-            </label>`).join('') : '<p class="text-sm text-slate-500">這個團還沒有訂單。</p>'}
+            </label>`).join('') : '<p class="text-sm text-slate-500">勾選的團還沒有訂單。</p>'}
             <div class="flex justify-end pt-2"><button data-act="bexport" class="${B_MAIN}" ${chosen.length ? '' : 'disabled'}>匯出批次上架檔（.xlsx）</button></div>
         </div>
     </div>`;
 }
 
 async function batchExport() {
-    const { g, ok } = batchCurrent();
-    const chosen = ok.filter(r => S.bsel.has(r.o.id));
+    const { ok } = batchCurrent();
+    const chosen = ok.filter(r => S.bsel.has(r.shop));
     if (!chosen.length) return;
     if (!window.XLSX) {
         await new Promise((res, rej) => {
@@ -786,12 +793,12 @@ async function batchExport() {
         });
     }
     const shopRows = chosen.map(r => ['常溫', r.shop, '', '', '不限', '', '', '', '', '', 0, '', '', '', '', '', '', '']);
-    const prodRows = chosen.map(r => [r.shop, r.item, '', g.name, '一組', 1, r.fee, '', '新品', '', '']);
+    const prodRows = chosen.map(r => [r.shop, r.item, '', r.groups.join('、'), '一組', 1, r.fee, '', '新品', '', '']);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([SHOP_COLS, ...shopRows]), '賣場匯入');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([PROD_COLS, ...prodRows]), '單規格商品匯入');
-    XLSX.writeFile(wb, `賣貨便_批次上架_${g.name.replace(/[\\/:*?"<>|]/g, '_')}.xlsx`);
-    toast(`已匯出 ${chosen.length} 筆`);
+    XLSX.writeFile(wb, `賣貨便_批次上架_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    toast(`已匯出 ${chosen.length} 個賣場`);
 }
 
 /* ---------- 事件 ---------- */
@@ -977,9 +984,9 @@ document.addEventListener('change', async e => {
         try { await call('setShipStatus', { id: d.sst, shipStatus: t.value }); await load(); toast('已更新'); } catch (x) { }
         return;
     }
-    if (d.bgroup !== undefined) { S.bgid = t.value; S.bsel.clear(); render(); return; }
+    if (d.bgid !== undefined) { t.checked ? S.bgids.add(d.bgid) : S.bgids.delete(d.bgid); S.bsel.clear(); render(); return; }
     if (d.bsel !== undefined) { t.checked ? S.bsel.add(d.bsel) : S.bsel.delete(d.bsel); render(); return; }
-    if (d.act === 'ballsel') { batchCurrent().ok.forEach(r => t.checked ? S.bsel.add(r.o.id) : S.bsel.delete(r.o.id)); render(); return; }
+    if (d.act === 'ballsel') { batchCurrent().ok.forEach(r => t.checked ? S.bsel.add(r.shop) : S.bsel.delete(r.shop)); render(); return; }
     if (d.sel) { t.checked ? S.sel.add(d.sel) : S.sel.delete(d.sel); render(); return; }
     if (d.act === 'selall') { const list = ordersOf(S.gid).filter(matchFilter); list.forEach(o => t.checked ? S.sel.add(o.id) : S.sel.delete(o.id)); render(); return; }
     if (d.act === 'filter') { S.filter = t.value.replace('（不含已取消）', ''); S.sel.clear(); render(); return; }
