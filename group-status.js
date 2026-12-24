@@ -22,7 +22,7 @@ function renderGroupTable() {
         <div class="py-4 flex gap-4 items-start">
             <div class="flex-1 min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
-                    <h3 class="font-bold text-[17px]">${esc(g.name)}</h3>
+                    <h3 class="font-bold text-[17px]">${esc(groupLabel(g))}</h3>
                     ${g.open ? `<a href="#order" class="text-xs font-bold text-ink underline underline-offset-2">收單中</a>` : ''}
                 </div>
                 ${g.shipNote ? `<p class="text-sm text-ink-soft mt-0.5">${esc(g.shipNote)}</p>` : ''}

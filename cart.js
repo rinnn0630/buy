@@ -73,7 +73,7 @@ function renderCartGroups() {
     const gs = openGroups();
     const prev = select.value;
     select.innerHTML = gs.length
-        ? `<option value="" ${prev ? '' : 'selected'}>請選擇要瀏覽的團</option>` + gs.map(g => `<option value="${esc(g.id)}" ${g.id === prev ? 'selected' : ''}>${esc(g.name)}</option>`).join('')
+        ? `<option value="" ${prev ? '' : 'selected'}>請選擇要瀏覽的團</option>` + gs.map(g => `<option value="${esc(g.id)}" ${g.id === prev ? 'selected' : ''}>${esc(groupLabel(g))}</option>`).join('')
         : `<option value="">目前沒有開放下單的團</option>`;
     document.getElementById('cartBuyerName').value = cartBuyer;
     document.getElementById('cartNote').value = cartNoteText;
@@ -139,7 +139,7 @@ function renderCartBox() {
     list.innerHTML = groups.length ? groups.map(({ group, items, total }) => `
         <div class="bg-white/5 rounded-xl p-3">
             <div class="flex justify-between items-baseline gap-2 mb-2">
-                <span class="font-bold">${esc(group.name)}</span>
+                <span class="font-bold">${esc(groupLabel(group))}</span>
                 <span class="text-sm tabular-nums text-white/70">${money(total)}</span>
             </div>
             <ul class="space-y-1.5">${items.map(i => `

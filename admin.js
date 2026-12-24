@@ -86,7 +86,7 @@ function render() {
     const gs = S.data.groups;
     if (!['__cust', '__notice', '__people', '__wh', '__batch'].includes(S.gid) && !G()) S.gid = gs.length ? (gs.find(g => g.status !== '已結團') || gs[0]).id : null;
     const tab = (id, label, sub) => `<button data-g="${esc(id)}" style="-webkit-touch-callout:none" class="select-none shrink-0 px-4 py-2.5 rounded-t-xl text-sm font-bold ${id === S.gid ? 'bg-slate-50 text-slate-800' : 'bg-slate-700 text-slate-200 hover:bg-slate-600'}">${label}${sub ? `<span class="ml-1.5 text-xs font-normal opacity-70">${sub}</span>` : ''}</button>`;
-    $('#tabs').innerHTML = gs.filter(g => g.status !== '已結團' || g.id === S.gid).map(g => tab(g.id, esc(g.name), esc(g.status) + (g.open ? '・收單中' : ''))).join('')
+    $('#tabs').innerHTML = gs.filter(g => g.status !== '已結團' || g.id === S.gid).map(g => tab(g.id, esc(groupLabel(g)), esc(g.status) + (g.open ? '・收單中' : ''))).join('')
         + `<button data-act="newgroup" class="shrink-0 px-4 py-2.5 rounded-t-xl text-sm font-bold border-2 border-dashed border-slate-500 border-b-0 text-slate-200">＋ 開新團</button>`
         + (gs.some(g => g.status === '已結團') ? `<select data-act="closedpick" class="shrink-0 ml-1 my-1 text-sm bg-slate-700 text-slate-200 rounded-lg px-2" aria-label="已結團"><option value="">已結團…</option>${gs.filter(g => g.status === '已結團').map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select>` : '');
     $('#sysTabs').innerHTML = tab('__cust', '🧾 進行中') + tab('__people', '📇 客人資料') + tab('__notice', '📢 公告') + tab('__wh', '🏠 倉庫地址') + tab('__batch', '📦 批次上架');
@@ -108,7 +108,7 @@ function render() {
     const cnt = s => os.filter(o => o.status === s).length;
     app.innerHTML = `
     <div class="flex flex-wrap items-center gap-3 mb-4">
-        <h2 class="text-2xl sm:text-3xl font-bold text-slate-800">${esc(g.name)}</h2>
+        <h2 class="text-2xl sm:text-3xl font-bold text-slate-800">${esc(groupLabel(g))}</h2>
         <select data-qs="status" class="${INPUT} text-sm py-1.5" aria-label="團的狀態">${GST().map(s => `<option ${s === g.status ? 'selected' : ''}>${s}</option>`).join('')}</select>
         <label class="flex items-center gap-2 text-sm font-bold ${g.open ? 'text-teal-700' : 'text-slate-500'}"><input type="checkbox" data-qs="open" ${g.open ? 'checked' : ''} class="w-5 h-5 accent-teal-600"> 前台開放下單</label>
     </div>
