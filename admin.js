@@ -89,7 +89,7 @@ function render() {
     $('#tabs').innerHTML = gs.filter(g => g.status !== '已結團' || g.id === S.gid).map(g => tab(g.id, esc(g.name), esc(g.status) + (g.open ? '・收單中' : ''))).join('')
         + `<button data-act="newgroup" class="shrink-0 px-4 py-2.5 rounded-t-xl text-sm font-bold border-2 border-dashed border-slate-500 border-b-0 text-slate-200">＋ 開新團</button>`
         + (gs.some(g => g.status === '已結團') ? `<select data-act="closedpick" class="shrink-0 ml-1 my-1 text-sm bg-slate-700 text-slate-200 rounded-lg px-2" aria-label="已結團"><option value="">已結團…</option>${gs.filter(g => g.status === '已結團').map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select>` : '');
-    $('#sysTabs').innerHTML = tab('__cust', '👥 客人總覽') + tab('__people', '📇 客人資料') + tab('__notice', '📢 公告') + tab('__wh', '🏠 倉庫地址') + tab('__batch', '📦 批次上架');
+    $('#sysTabs').innerHTML = tab('__cust', '🧾 進行中') + tab('__people', '📇 客人資料') + tab('__notice', '📢 公告') + tab('__wh', '🏠 倉庫地址') + tab('__batch', '📦 批次上架');
     $('#reloadBtn').classList.remove('hidden');
     const app = $('#app');
     if (S.gid === '__cust') { app.innerHTML = custView(); return; }
@@ -494,7 +494,7 @@ function custView() {
         (m[k] = m[k] || { name: o.buyer, list: [] }).list.push({ o, g, c: calc(o) });
     });
     const rows = Object.values(m).filter(r => !S.cust || norm(r.name).includes(norm(S.cust))).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
-    return `<h2 class="text-2xl font-bold mb-3">客人總覽</h2>
+    return `<h2 class="text-2xl font-bold mb-3">進行中</h2>
     <input id="csearch" value="${esc(S.cust)}" placeholder="搜尋客人名稱" class="${INPUT} w-full sm:w-72 mb-4" aria-label="搜尋客人">
     ${rows.length ? `<div class="space-y-2.5">${rows.map(r => {
         const due = r.list.reduce((s, x) => s + (x.o.status === '待匯款' ? x.c.amt : 0) + (x.o.shipStatus === '待付' ? x.c.ship : 0), 0);
