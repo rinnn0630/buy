@@ -736,7 +736,7 @@ function batchRows(gids) {
         if (!item) problems.push('沒有訂購商品');
         if (item.length > 60) problems.push('商品名稱超過 60 字');
         if (!(r.fee >= 1 && r.fee <= 20000)) problems.push('二補金額要在 1～20,000 之間');
-        return { shop: r.shop, item, fee: r.fee, groups: r.groups, problems };
+        return { shop: r.shop, item, fee: r.fee, groups: r.groups, entries: r.entries, problems };
     });
 }
 
@@ -745,6 +745,28 @@ function batchCurrent() {
     if (!S.bgids) S.bgids = new Set(gs.filter(g => g.status === '已抵台').map(g => g.id));
     const rows = batchRows(S.bgids);
     return { gs, rows, ok: rows.filter(r => !r.problems.length) };
+}
+
+// 賣場連結存在這台裝置的瀏覽器裡（每個賣場一條）
+function shopUrls() { try { return JSON.parse(localStorage.getItem('batchShopUrls') || '{}'); } catch (e) { return {}; } }
+function setShopUrl(shop, url) {
+    const m = shopUrls();
+    if (url) m[shop] = url; else delete m[shop];
+    try { localStorage.setItem('batchShopUrls', JSON.stringify(m)); } catch (e) { }
+}
+// 私訊內容：固定的提醒文字 + 本次寄送商品明細 + 賣場連結
+function batchMsg(r) {
+    const url = shopUrls()[r.shop] || '';
+    const detail = r.entries.map(e => `【${e.gname}】\n${e.text.split('／').map(x => '・' + x).join('\n')}`).join('\n\n');
+    return `您好，商品已抵台，麻煩您賣貨便下單~
+下單前請確認賣場名稱(買家姓名)、商品名稱(訂購內容)是否無誤。
+
+本次寄送商品：
+${detail}
+
+${url}
+賣貨便運送風險須自行承擔，如有疑慮可用交貨便寄出，出貨會做完善的包裝固定避免商品損壞。
+逾時未取貨重寄包裹會酌收手續費。`;
 }
 
 function batchView() {
@@ -766,15 +788,21 @@ function batchView() {
                 <label class="flex items-center gap-2"><input type="checkbox" data-act="ballsel" class="w-5 h-5" ${allOn ? 'checked' : ''} ${ok.length ? '' : 'disabled'}> 全選（${ok.length} 個賣場可上架）</label>
                 <div class="text-sm">已選 <b>${chosen.length}</b> 個賣場・二補合計 <b class="font-mono">${money(total)}</b></div>
             </div>
-            ${rows.length ? rows.map(r => `<label class="flex gap-3 items-start p-3 rounded-xl border ${r.problems.length ? 'border-amber-300 bg-amber-50' : 'border-slate-200'}">
-                <input type="checkbox" data-bsel="${esc(r.shop)}" ${r.problems.length ? 'disabled' : ''} ${S.bsel.has(r.shop) ? 'checked' : ''} class="w-5 h-5 mt-1 shrink-0">
-                <div class="min-w-0 flex-1">
-                    <div class="font-bold break-words">${esc(r.shop || '（沒有名字）')}　<span class="text-xs font-normal text-slate-500">${esc(r.groups.join('、'))}</span></div>
-                    <div class="text-sm text-slate-600 break-words">${esc(r.item || '（沒有商品）')}</div>
-                    ${r.problems.length ? `<div class="text-xs text-amber-700">${esc(r.problems.join('、'))}</div>` : ''}
-                </div>
-                <div class="font-mono font-bold whitespace-nowrap">${money(r.fee)}</div>
-            </label>`).join('') : '<p class="text-sm text-slate-500">勾選的團還沒有訂單。</p>'}
+            ${rows.length ? rows.map(r => `<div class="p-3 rounded-xl border ${r.problems.length ? 'border-amber-300 bg-amber-50' : 'border-slate-200'} space-y-2">
+                <label class="flex gap-3 items-start">
+                    <input type="checkbox" data-bsel="${esc(r.shop)}" ${r.problems.length ? 'disabled' : ''} ${S.bsel.has(r.shop) ? 'checked' : ''} class="w-5 h-5 mt-1 shrink-0">
+                    <div class="min-w-0 flex-1">
+                        <div class="font-bold break-words">${esc(r.shop || '（沒有名字）')}　<span class="text-xs font-normal text-slate-500">${esc(r.groups.join('、'))}</span></div>
+                        <div class="text-sm text-slate-600 break-words">${esc(r.item || '（沒有商品）')}</div>
+                        ${r.problems.length ? `<div class="text-xs text-amber-700">${esc(r.problems.join('、'))}</div>` : ''}
+                    </div>
+                    <div class="font-mono font-bold whitespace-nowrap">${money(r.fee)}</div>
+                </label>
+                ${r.problems.length ? '' : `<div class="flex flex-wrap gap-2 pl-8">
+                    <input data-shopurl="${esc(r.shop)}" value="${esc(shopUrls()[r.shop] || '')}" placeholder="貼上賣貨便賣場連結" class="${INPUT} flex-1 min-w-0 text-sm py-1.5">
+                    <button data-act="bmsg" data-shop="${esc(r.shop)}" class="${B_GHOST} py-1.5 whitespace-nowrap">複製私訊</button>
+                </div>`}
+            </div>`).join('') : '<p class="text-sm text-slate-500">勾選的團還沒有訂單。</p>'}
             <div class="flex justify-end pt-2"><button data-act="bexport" class="${B_MAIN}" ${chosen.length ? '' : 'disabled'}>匯出批次上架檔（.xlsx）</button></div>
         </div>
     </div>`;
@@ -950,6 +978,14 @@ document.addEventListener('click', async e => {
         try { const r = await call('deletePurchase', { id: d.id }); S.data.purchases = r.purchases; if (S.pdraft && S.pdraft.id === d.id) S.pdraft = null; toast('已刪除'); render(); } catch (e) { }
         return;
     }
+    if (a === 'bmsg') {
+        const { rows } = batchCurrent();
+        const r = rows.find(x => x.shop === d.shop);
+        if (!r) return;
+        if (!shopUrls()[r.shop]) { toast('請先貼上這個賣場的連結'); return; }
+        copy(batchMsg(r));
+        return;
+    }
     if (a === 'bexport') {
         try { await batchExport(); } catch (x) { toast(x.message); }
         return;
@@ -985,6 +1021,7 @@ document.addEventListener('change', async e => {
         return;
     }
     if (d.bgid !== undefined) { t.checked ? S.bgids.add(d.bgid) : S.bgids.delete(d.bgid); S.bsel.clear(); render(); return; }
+    if (d.shopurl !== undefined) { setShopUrl(d.shopurl, t.value.trim()); return; }
     if (d.bsel !== undefined) { t.checked ? S.bsel.add(d.bsel) : S.bsel.delete(d.bsel); render(); return; }
     if (d.act === 'ballsel') { batchCurrent().ok.forEach(r => t.checked ? S.bsel.add(r.shop) : S.bsel.delete(r.shop)); render(); return; }
     if (d.sel) { t.checked ? S.sel.add(d.sel) : S.sel.delete(d.sel); render(); return; }
