@@ -376,7 +376,7 @@ function setupView(g) {
         <div class="grid sm:grid-cols-2 gap-3">
             ${f('團名', `<input data-ef="name" value="${esc(e.name)}" class="${INPUT} w-full">`)}
             ${f('日本出貨時間', `<input data-ef="eta" value="${esc(e.eta)}" placeholder="例：2月上" class="${INPUT} w-full">`)}
-            ${f('團的排序（數字小的排前面，前台和後台都照這個排）', `<input data-ef="sort" type="number" inputmode="numeric" value="${esc(e.sort ?? '')}" placeholder="例：1" class="${INPUT} w-full">`)}
+            ${f('團的排序（數字小的排前面；也可以直接在上方分頁拖曳）', `<input data-ef="sort" type="number" inputmode="numeric" value="${esc(e.sort ?? '')}" placeholder="例：1" class="${INPUT} w-full">`)}
             ${f('狀態', `<select data-ef="status" class="${INPUT} w-full">${GST().map(s => `<option ${s === e.status ? 'selected' : ''}>${s}</option>`).join('')}</select>`)}
             <label class="flex items-center gap-2 text-sm font-bold sm:mt-7"><input type="checkbox" data-ef="open" ${e.open ? 'checked' : ''} class="w-5 h-5 accent-teal-600"> 前台開放下單</label>
         </div>
@@ -855,6 +855,64 @@ function fillSheet(ws, startRow, rows, ncols) {
     }));
     const lastRow = Math.max(startRow - 1 + rows.length, 6);
     ws['!ref'] = `A1:${XLSX.utils.encode_col(ncols - 1)}${lastRow}`;
+}
+
+/* ---------- 團分頁拖曳排序 ---------- */
+// 滑鼠：按住拖動；手機：長按約 0.35 秒再拖動（短滑動仍然是橫向捲動分頁列）
+let tabDrag = null, suppressTabClick = false;
+const groupTabs = () => [...$('#tabs').querySelectorAll('button[data-g]:not([data-g^="__"])')];
+document.addEventListener('pointerdown', e => {
+    const b = e.target.closest('#tabs button[data-g]');
+    if (!b || b.dataset.g.startsWith('__') || e.button > 0) return;
+    tabDrag = { el: b, x: e.clientX, id: e.pointerId, type: e.pointerType, started: false, timer: null };
+    if (e.pointerType === 'touch') tabDrag.timer = setTimeout(startTabDrag, 350);
+});
+function startTabDrag() {
+    if (!tabDrag || tabDrag.started) return;
+    tabDrag.started = true;
+    tabDrag.el.classList.add('opacity-60', 'ring-2', 'ring-amber-300');
+    try { tabDrag.el.setPointerCapture(tabDrag.id); } catch (err) { }
+}
+document.addEventListener('pointermove', e => {
+    if (!tabDrag) return;
+    if (!tabDrag.started) {
+        if (tabDrag.type === 'touch') { if (Math.abs(e.clientX - tabDrag.x) > 8) { clearTimeout(tabDrag.timer); tabDrag = null; } return; }
+        if (Math.abs(e.clientX - tabDrag.x) < 6) return;
+        startTabDrag();
+    }
+    const others = groupTabs().filter(x => x !== tabDrag.el);
+    if (!others.length) return;
+    const target = others.find(x => { const r = x.getBoundingClientRect(); return e.clientX < r.left + r.width / 2; });
+    if (target) { if (target.previousElementSibling !== tabDrag.el) target.parentNode.insertBefore(tabDrag.el, target); return; }
+    const last = others[others.length - 1];
+    if (last.nextElementSibling !== tabDrag.el) last.parentNode.insertBefore(tabDrag.el, last.nextElementSibling);
+});
+async function endTabDrag() {
+    if (!tabDrag) return;
+    clearTimeout(tabDrag.timer);
+    const was = tabDrag; tabDrag = null;
+    if (!was.started) return;
+    was.el.classList.remove('opacity-60', 'ring-2', 'ring-amber-300');
+    suppressTabClick = true; setTimeout(() => { suppressTabClick = false; }, 400);
+    await saveGroupOrder(groupTabs().map(x => x.dataset.g));
+}
+document.addEventListener('pointerup', endTabDrag);
+document.addEventListener('pointercancel', endTabDrag);
+document.addEventListener('click', e => {
+    if (suppressTabClick && e.target.closest('#tabs')) { e.stopPropagation(); e.stopImmediatePropagation(); e.preventDefault(); }
+}, true);
+// 依新順序重新編號排序（已結團的團排在後面、順序不變），只存有變動的團
+async function saveGroupOrder(ids) {
+    const gs = S.data.groups;
+    const visible = ids.map(id => gs.find(g => g.id === id)).filter(Boolean);
+    const rest = gs.filter(g => !ids.includes(g.id));
+    const changed = [...visible, ...rest].map((g, i) => ({ g, sort: i + 1 })).filter(x => Number(x.g.sort) !== x.sort);
+    if (!changed.length) return;
+    try {
+        for (const x of changed) await call('saveGroup', { group: { ...x.g, sort: x.sort }, products: prodsOf(x.g.id) });
+        toast('已更新團的順序');
+    } catch (e) { }
+    await load();
 }
 
 /* ---------- 事件 ---------- */
