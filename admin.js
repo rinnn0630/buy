@@ -375,7 +375,7 @@ function setupView(g) {
     <div class="bg-white rounded-2xl border border-slate-100 p-4 sm:p-5 space-y-4">
         <div class="grid sm:grid-cols-2 gap-3">
             ${f('團名', `<input data-ef="name" value="${esc(e.name)}" class="${INPUT} w-full">`)}
-            ${f('日本廠商出貨時間', `<input data-ef="eta" value="${esc(e.eta)}" placeholder="例：2月上" class="${INPUT} w-full">`)}
+            ${f('日本出貨時間', `<input data-ef="eta" value="${esc(e.eta)}" placeholder="例：2月上" class="${INPUT} w-full">`)}
             ${f('狀態', `<select data-ef="status" class="${INPUT} w-full">${GST().map(s => `<option ${s === e.status ? 'selected' : ''}>${s}</option>`).join('')}</select>`)}
             <label class="flex items-center gap-2 text-sm font-bold sm:mt-7"><input type="checkbox" data-ef="open" ${e.open ? 'checked' : ''} class="w-5 h-5 accent-teal-600"> 前台開放下單</label>
         </div>
