@@ -381,6 +381,7 @@ function warehouseView() {
                 ${w.address || w.zip ? `<div class="text-sm whitespace-pre-wrap">${w.zip ? `〒${esc(w.zip)} ` : ''}${esc(w.address)}</div>` : ''}
                 ${w.phone ? `<div class="text-sm">電話：${esc(w.phone)}</div>` : ''}
                 ${w.note ? `<div class="text-xs text-slate-500">${esc(w.note)}</div>` : ''}
+                ${w.website ? `<div class="text-sm"><a href="${esc(webUrl(w.website))}" target="_blank" rel="noopener" class="text-indigo-600 font-bold underline break-all">倉庫官網 ↗</a></div>` : ''}
                 <div class="text-sm pt-1 border-t border-slate-100"><span class="font-bold">寄到這裡的團：</span>${gs.length ? esc(gs.join('、')) : '<span class="text-slate-400">（還沒有）</span>'}</div>
                 <div class="flex flex-wrap gap-2 pt-1">
                     <button data-act="whcopy" data-copytext="${esc([w.name, (w.zip ? '〒' + w.zip + ' ' : '') + w.address, w.phone].filter(Boolean).join('\n'))}" class="${B_GHOST} py-1">複製地址</button>
@@ -391,6 +392,8 @@ function warehouseView() {
         }).join('') : `<div class="text-center text-slate-400 bg-white border-2 border-dashed border-slate-200 rounded-2xl p-6">還沒有倉庫，按上面的「＋ 新增倉庫」</div>`}
     </div>`;
 }
+// 沒寫 https:// 的網址自動補上
+const webUrl = u => /^https?:\/\//i.test(u) ? u : 'https://' + u;
 // 新增／編輯倉庫的彈出視窗（填完按儲存才關閉）
 function openWhModal() {
     const dr = S.whdraft || {};
@@ -404,6 +407,7 @@ function openWhModal() {
             ${inp('address', '轉運地址', '完整地址（含收件人）', 'textarea')}
             ${inp('phone', '電話', '例：0900-000-000')}
             ${inp('note', '備註', '例：寄件人要寫客人名字')}
+            ${inp('website', '官網連結（選填）', '例：https://example.com')}
         </div>
         <div class="flex gap-2 mt-4">
             <button data-act="whsave" class="${B_MAIN}">${dr.id ? '儲存修改' : '新增倉庫'}</button>
@@ -1097,7 +1101,7 @@ document.addEventListener('click', async e => {
     }
     if (a === 'whsave') {
         const v = k => $('#wh_' + k).value.trim();
-        const warehouse = { id: S.whdraft && S.whdraft.id, name: v('name'), zip: v('zip'), address: v('address'), phone: v('phone'), note: v('note') };
+        const warehouse = { id: S.whdraft && S.whdraft.id, name: v('name'), zip: v('zip'), address: v('address'), phone: v('phone'), note: v('note'), website: v('website') };
         if (!warehouse.name) { toast('請填倉庫名稱'); return; }
         try { const r = await call('saveWarehouse', { warehouse }); S.data.warehouses = r.warehouses; S.whdraft = null; closeOv(); toast('已儲存倉庫'); render(); } catch (e) { }
         return;

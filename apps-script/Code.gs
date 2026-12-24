@@ -21,7 +21,7 @@ const SHIP_STATUSES = ['', '待付', '已付']; // 二補：空白＝還沒通�
 const SHEETS = {
   groups:   { name: '系統_團',   cols: ['團ID', '團名', '狀態', '運回時間', '二補說明', '開放下單', '成員', '排序', '建立時間', '倉庫ID'] },
   // 集運倉庫的轉運地址（只給後台看，不會出現在前台）
-  warehouses: { name: '系統_倉庫', cols: ['倉庫ID', '名稱', '集運公司', '地址', '電話', '備註', '郵遞區號'] },
+  warehouses: { name: '系統_倉庫', cols: ['倉庫ID', '名稱', '集運公司', '地址', '電話', '備註', '郵遞區號', '官網'] },
   products: { name: '系統_商品', cols: ['商品ID', '團ID', '品名', '定價', '國際運費', '分成員', '排序', '自訂選項'] },
   orders:   { name: '系統_訂單', cols: ['訂單ID', '團ID', '團名', '買家名', '狀態', '運費調整', '備註', '建立時間', '更新時間', '二補狀態'] },
   items:    { name: '系統_明細', cols: ['訂單ID', '商品ID', '團名', '買家名', '品名', '款式', '數量', '單價', '小計'] },
@@ -404,7 +404,7 @@ function purchaseImage_(req) {
 
 function warehouseOut_(r) {
   return { id: String(r['倉庫ID']), name: String(r['名稱'] || ''), forwarder: String(r['集運公司'] || ''),
-    address: String(r['地址'] || ''), phone: String(r['電話'] || ''), note: String(r['備註'] || ''), zip: String(r['郵遞區號'] || '') };
+    address: String(r['地址'] || ''), phone: String(r['電話'] || ''), note: String(r['備註'] || ''), zip: String(r['郵遞區號'] || ''), website: String(r['官網'] || '') };
 }
 function saveWarehouse_(req) {
   const w = req.warehouse || {};
@@ -416,7 +416,7 @@ function saveWarehouse_(req) {
     let row = rows.filter(function (r) { return String(r['倉庫ID']) === id; })[0];
     if (!row) { row = { '倉庫ID': id }; rows.push(row); }
     row['名稱'] = name; row['集運公司'] = str_(w.forwarder, 60); row['地址'] = str_(w.address, 300);
-    row['電話'] = str_(w.phone, 40); row['備註'] = str_(w.note, 300); row['郵遞區號'] = str_(w.zip, 12);
+    row['電話'] = str_(w.phone, 40); row['備註'] = str_(w.note, 300); row['郵遞區號'] = str_(w.zip, 12); row['官網'] = str_(w.website, 300);
     writeAll_('warehouses', rows);
     return { warehouses: read_('warehouses').map(warehouseOut_) };
   });
