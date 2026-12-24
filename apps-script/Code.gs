@@ -30,6 +30,8 @@ const SHEETS = {
   // 向通路下的「一張單」：下單日期、總金額（含日本國內運費）、截圖
   purchaseOrders: { name: '系統_下單單', cols: ['單ID', '團ID', '通路', '下單日期', '總金額', '日本運費', '備註', '截圖ID', '建立時間'] },
   purchaseItems:  { name: '系統_下單明細', cols: ['單ID', '商品ID', '款式', '數量'] },
+  // 每次從倉庫寄出的一筆紀錄（用哪個名義寄、包含哪些團），用來算半年內的進口次數
+  imports: { name: '系統_進口', cols: ['紀錄ID', '日期', '倉庫ID', '名義', '團', '備註', '建立時間'] },
 };
 // 前台公告（存在「系統_設定」分頁，後台可以修改）
 const NOTICE_KEYS = { open: '換檔開放中', pending: '換檔待開放' };
@@ -88,6 +90,8 @@ function handle_(req) {
       purchaseImage: purchaseImage_,
       saveWarehouse: saveWarehouse_,
       deleteWarehouse: deleteWarehouse_,
+      saveImport: saveImport_,
+      deleteImport: deleteImport_,
     };
     if (pub[action]) return json_(Object.assign({ ok: true }, pub[action](req)));
     if (admin[action]) {
@@ -118,7 +122,7 @@ function checkAdmin_(pwd) {
 function sheet_(key) {
   const def = SHEETS[key];
   let sh = SpreadsheetApp.getActive().getSheetByName(def.name);
-  if (!sh && (key === 'settings' || key === 'purchaseOrders' || key === 'purchaseItems' || key === 'warehouses')) sh = SpreadsheetApp.getActive().insertSheet(def.name);
+  if (!sh && (key === 'settings' || key === 'purchaseOrders' || key === 'purchaseItems' || key === 'warehouses' || key === 'imports')) sh = SpreadsheetApp.getActive().insertSheet(def.name);
   if (!sh) throw new Error('找不到分頁「' + def.name + '」，請先在 Apps Script 執行 setup()');
   // 新版本加了欄位時，自動補上標題列
   const head = sh.getRange(1, 1, 1, def.cols.length).getValues()[0];
@@ -439,6 +443,7 @@ function adminData_() {
     customers: customers_(),
     purchases: purchasesOut_(),
     warehouses: read_('warehouses').map(warehouseOut_),
+    imports: importsOut_(),
   };
 }
 
@@ -650,5 +655,41 @@ function deleteOrder_(req) {
     writeAll_('orders', read_('orders').filter(function (o) { return String(o['訂單ID']) !== oid; }));
     writeAll_('items', read_('items').filter(function (i) { return String(i['訂單ID']) !== oid; }));
     return {};
+  });
+}
+
+/* ===================== 進口紀錄（每次從倉庫寄出） ===================== */
+// 日期存成文字（yyyy-MM-dd），若試算表自動轉成日期，依台北時間還原
+function dateOut_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, 'Asia/Taipei', 'yyyy-MM-dd');
+  return String(v || '');
+}
+function importsOut_() {
+  return read_('imports').map(function (r) {
+    return { id: String(r['紀錄ID']), date: dateOut_(r['日期']), warehouseId: String(r['倉庫ID'] || ''),
+      name: String(r['名義'] || ''), groups: String(r['團'] || '').split('、').filter(Boolean), note: String(r['備註'] || '') };
+  }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+}
+function saveImport_(req) {
+  const i = req.imp || {};
+  const name = str_(i.name, 40);
+  if (!name) throw new Error('請填寄件名義');
+  const date = str_(i.date, 12);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('日期格式不對');
+  const groups = (i.groups || []).map(function (x) { return String(x); }).filter(Boolean);
+  return withLock_(function () {
+    const rows = read_('imports');
+    const row = { '紀錄ID': newId_('I'), '日期': "'" + date, '倉庫ID': str_(i.warehouseId, 20), '名義': name,
+      '團': groups.join('、'), '備註': str_(i.note, 300), '建立時間': new Date() };
+    rows.push(row);
+    writeAll_('imports', rows);
+    return { imports: importsOut_() };
+  });
+}
+function deleteImport_(req) {
+  const id = String(req.id || '');
+  return withLock_(function () {
+    writeAll_('imports', read_('imports').filter(function (r) { return String(r['紀錄ID']) !== id; }));
+    return { imports: importsOut_() };
   });
 }

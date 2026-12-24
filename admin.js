@@ -84,17 +84,18 @@ const pill = s => `<span class="px-2 py-0.5 rounded-full text-xs font-semibold w
 /* ---------- 畫面 ---------- */
 function render() {
     const gs = S.data.groups;
-    if (!['__cust', '__notice', '__people', '__wh', '__batch'].includes(S.gid) && !G()) S.gid = gs.length ? (gs.find(g => g.status !== '已結團') || gs[0]).id : null;
+    if (!['__cust', '__notice', '__people', '__wh', '__batch', '__imp'].includes(S.gid) && !G()) S.gid = gs.length ? (gs.find(g => g.status !== '已結團') || gs[0]).id : null;
     const tab = (id, label, sub) => `<button data-g="${esc(id)}" style="-webkit-touch-callout:none" class="select-none shrink-0 px-4 py-2.5 rounded-t-xl text-sm font-bold ${id === S.gid ? 'bg-slate-50 text-slate-800' : 'bg-slate-700 text-slate-200 hover:bg-slate-600'}">${label}${sub ? `<span class="ml-1.5 text-xs font-normal opacity-70">${sub}</span>` : ''}</button>`;
     $('#tabs').innerHTML = gs.filter(g => g.status !== '已結團' || g.id === S.gid).map(g => tab(g.id, esc(groupLabel(g)), esc(g.status) + (g.open ? '・收單中' : ''))).join('')
         + `<button data-act="newgroup" class="shrink-0 px-4 py-2.5 rounded-t-xl text-sm font-bold border-2 border-dashed border-slate-500 border-b-0 text-slate-200">＋ 開新團</button>`
         + (gs.some(g => g.status === '已結團') ? `<select data-act="closedpick" class="shrink-0 ml-1 my-1 text-sm bg-slate-700 text-slate-200 rounded-lg px-2" aria-label="已結團"><option value="">已結團…</option>${gs.filter(g => g.status === '已結團').map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select>` : '');
-    $('#sysTabs').innerHTML = tab('__cust', '🧾 進行中') + tab('__people', '📇 客人資料') + tab('__notice', '📢 公告') + tab('__wh', '🏠 倉庫') + tab('__batch', '📦 批次上架');
+    $('#sysTabs').innerHTML = tab('__cust', '🧾 進行中') + tab('__people', '📇 客人資料') + tab('__notice', '📢 公告') + tab('__wh', '🏠 倉庫') + tab('__batch', '📦 批次上架') + tab('__imp', '📮 進口紀錄');
     $('#reloadBtn').classList.remove('hidden');
     const app = $('#app');
     if (S.gid === '__cust') { app.innerHTML = custView(); return; }
     if (S.gid === '__notice') { app.innerHTML = noticeView(); return; }
     if (S.gid === '__wh') { app.innerHTML = warehouseView(); return; }
+    if (S.gid === '__imp') { app.innerHTML = impView(); return; }
     if (S.gid === '__batch') { app.innerHTML = batchView(); return; }
     if (S.gid === '__people') { app.innerHTML = peopleView(); return; }
     const g = G();
@@ -310,6 +311,61 @@ function purchaseView(g) {
         </article>`).join('')}</div>` : `<div class="text-center text-slate-400 bg-white border-2 border-dashed border-slate-200 rounded-2xl p-6">還沒有下單單</div>`}`;
 }
 
+/* ---------- 進口紀錄（每次從倉庫寄出一筆，算半年內每個寄件名義的次數） ---------- */
+const IMP_LIMIT = 6; // 半年內上限
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function impView() {
+    const imps = S.data.imports || [];
+    const now = new Date();
+    const cut = new Date(now); cut.setMonth(cut.getMonth() - 6);
+    const cutS = ymd(cut);
+    const byName = {};
+    imps.filter(i => i.date >= cutS).forEach(i => { (byName[i.name] = byName[i.name] || []).push(i.date); });
+    const summary = Object.entries(byName).sort((a, b) => b[1].length - a[1].length).map(([name, ds]) => {
+        const n = ds.length, earliest = ds.slice().sort()[0];
+        const free = new Date(earliest + 'T00:00'); free.setMonth(free.getMonth() + 6);
+        const state = n >= IMP_LIMIT ? `<span class="text-rose-600 font-bold">已滿 ${IMP_LIMIT} 次，不能再用</span>`
+            : n === IMP_LIMIT - 1 ? '<span class="text-amber-700 font-bold">再一次就滿</span>' : '<span class="text-emerald-700">還可以用</span>';
+        return `<div class="bg-white rounded-2xl border ${n >= IMP_LIMIT ? 'border-rose-300' : 'border-slate-200'} p-4 space-y-1">
+            <div class="flex justify-between gap-2 flex-wrap"><b class="text-lg">${esc(name)}</b><span class="font-bold tabular-nums">${n} / ${IMP_LIMIT} 次</span></div>
+            <div class="text-sm">${state}</div>
+            <div class="text-xs text-slate-500">半年內寄出：${ds.slice().sort().map(esc).join('、')}</div>
+            ${n >= IMP_LIMIT ? `<div class="text-xs text-slate-500">最早那次（${esc(earliest)}）滿半年後（約 ${ymd(free)}）會少一次</div>` : ''}
+        </div>`;
+    }).join('');
+    const whName = id => { const w = (S.data.warehouses || []).find(x => x.id === id); return w ? w.name : '（倉庫已刪）'; };
+    return `<div class="max-w-2xl mx-auto space-y-4">
+        <div class="flex items-center justify-between gap-3">
+            <p class="text-xs text-slate-500">每次從倉庫寄出記一筆。半年內同一個寄件名義最多 ${IMP_LIMIT} 次。</p>
+            <button data-act="impnew" class="${B_MAIN} shrink-0">＋ 記錄一次寄出</button>
+        </div>
+        ${summary ? `<h3 class="font-bold">半年內各名義次數</h3>${summary}` : ''}
+        <h3 class="font-bold pt-2">所有紀錄</h3>
+        ${imps.length ? `<div class="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100">${imps.map(i => `
+            <div class="p-3 flex flex-wrap justify-between gap-2 text-sm">
+                <div class="space-y-0.5"><div><b>${esc(i.date)}</b>　${esc(i.name)}　<span class="text-slate-500">${esc(whName(i.warehouseId))}</span></div>
+                <div class="text-xs text-slate-500">${i.groups.length ? '團：' + i.groups.map(esc).join('、') : ''}${i.note ? '　' + esc(i.note) : ''}</div></div>
+                <button data-act="impdel" data-id="${esc(i.id)}" class="${B_DANGER} py-1 self-start">刪除</button>
+            </div>`).join('')}</div>`
+            : `<div class="text-center text-slate-400 bg-white border-2 border-dashed border-slate-200 rounded-2xl p-6">還沒有紀錄，按上面的「＋ 記錄一次寄出」</div>`}
+    </div>`;
+}
+function openImpModal() {
+    const imps = S.data.imports || [];
+    const names = [...new Set(imps.map(i => i.name))].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+    const gs = S.data.groups.filter(g => g.status !== '已結團');
+    $('#dlg').innerHTML = `<div class="flex items-center justify-between mb-3"><h3 class="text-lg font-bold">記錄一次寄出</h3><button data-act="impcancel" class="${B_GHOST} py-1" aria-label="關閉">✕</button></div>
+        <div class="space-y-3">
+            <label class="block"><span class="text-sm font-bold">寄出日期</span><input id="imp_date" type="date" value="${ymd(new Date())}" class="${INPUT} w-full mt-1"></label>
+            <label class="block"><span class="text-sm font-bold">從哪個倉庫寄出</span><select id="imp_wh" class="${INPUT} w-full mt-1"><option value="">未選</option>${(S.data.warehouses || []).map(w => `<option value="${esc(w.id)}">${esc(w.name)}</option>`).join('')}</select></label>
+            <label class="block"><span class="text-sm font-bold">寄件名義</span><input id="imp_name" list="impNames" placeholder="用誰的名義寄" class="${INPUT} w-full mt-1"><datalist id="impNames">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>
+            <div><span class="text-sm font-bold">包含哪些團（可不選）</span>
+                <div class="flex flex-wrap gap-x-4 gap-y-2 mt-1">${gs.length ? gs.map(g => `<label class="flex items-center gap-2 text-sm"><input type="checkbox" data-impg="${esc(g.name)}" class="w-4 h-4 accent-indigo-600">${esc(g.name)}</label>`).join('') : '<span class="text-sm text-slate-400">沒有進行中的團</span>'}</div></div>
+            <label class="block"><span class="text-sm font-bold">備註</span><input id="imp_note" placeholder="例：第二批、含大包裹" class="${INPUT} w-full mt-1"></label>
+        </div>
+        <div class="flex gap-2 mt-4"><button data-act="impsave" class="${B_MAIN}">儲存</button><button data-act="impcancel" class="${B_GHOST}">取消</button></div>`;
+    $('#ov').classList.remove('hidden'); $('#ov').classList.add('flex');
+}
 /* ---------- 倉庫地址（集運倉庫的轉運資料） ---------- */
 function warehouseView() {
     const list = S.data.warehouses || [];
@@ -1044,6 +1100,24 @@ document.addEventListener('click', async e => {
         const warehouse = { id: S.whdraft && S.whdraft.id, name: v('name'), zip: v('zip'), address: v('address'), phone: v('phone'), note: v('note') };
         if (!warehouse.name) { toast('請填倉庫名稱'); return; }
         try { const r = await call('saveWarehouse', { warehouse }); S.data.warehouses = r.warehouses; S.whdraft = null; closeOv(); toast('已儲存倉庫'); render(); } catch (e) { }
+        return;
+    }
+    if (a === 'impnew') { openImpModal(); return; }
+    if (a === 'impcancel') { closeOv(); return; }
+    if (a === 'impsave') {
+        const date = $('#imp_date').value, name = $('#imp_name').value.trim();
+        if (!date) { toast('請選寄出日期'); return; }
+        if (!name) { toast('請填寄件名義'); return; }
+        const groups = [...document.querySelectorAll('[data-impg]:checked')].map(x => x.dataset.impg);
+        try {
+            const r = await call('saveImport', { imp: { date, warehouseId: $('#imp_wh').value, name, groups, note: $('#imp_note').value.trim() } });
+            S.data.imports = r.imports; closeOv(); toast('已記錄'); render();
+        } catch (e) { }
+        return;
+    }
+    if (a === 'impdel') {
+        if (!confirm('刪除這筆紀錄？')) return;
+        try { const r = await call('deleteImport', { id: d.id }); S.data.imports = r.imports; toast('已刪除'); render(); } catch (e) { }
         return;
     }
     if (a === 'whnew') { S.whdraft = null; openWhModal(); return; }
