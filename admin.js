@@ -89,7 +89,7 @@ function render() {
     $('#tabs').innerHTML = gs.filter(g => g.status !== '已結團' || g.id === S.gid).map(g => tab(g.id, esc(groupLabel(g)), esc(g.status) + (g.open ? '・收單中' : ''))).join('')
         + `<button data-act="newgroup" class="shrink-0 px-4 py-2.5 rounded-t-xl text-sm font-bold border-2 border-dashed border-slate-500 border-b-0 text-slate-200">＋ 開新團</button>`
         + (gs.some(g => g.status === '已結團') ? `<select data-act="closedpick" class="shrink-0 ml-1 my-1 text-sm bg-slate-700 text-slate-200 rounded-lg px-2" aria-label="已結團"><option value="">已結團…</option>${gs.filter(g => g.status === '已結團').map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select>` : '');
-    $('#sysTabs').innerHTML = tab('__cust', '🧾 進行中') + tab('__people', '📇 客人資料') + tab('__notice', '📢 公告') + tab('__wh', '🏠 倉庫地址') + tab('__batch', '📦 批次上架');
+    $('#sysTabs').innerHTML = tab('__cust', '🧾 進行中') + tab('__people', '📇 客人資料') + tab('__notice', '📢 公告') + tab('__wh', '🏠 倉庫') + tab('__batch', '📦 批次上架');
     $('#reloadBtn').classList.remove('hidden');
     const app = $('#app');
     if (S.gid === '__cust') { app.innerHTML = custView(); return; }
@@ -385,7 +385,7 @@ function setupView(g) {
             <label class="flex items-center gap-2 text-sm font-bold sm:mt-7"><input type="checkbox" data-ef="open" ${e.open ? 'checked' : ''} class="w-5 h-5 accent-teal-600"> 前台開放下單</label>
         </div>
         ${f('二補說明（前台顯示）', `<input data-ef="shipNote" value="${esc(e.shipNote)}" placeholder="例：日本國內 第1~3樣 $15/1" class="${INPUT} w-full">`)}
-        ${f('寄送倉庫（地址在「🏠 倉庫地址」）', `<select data-ef="warehouseId" class="${INPUT} w-full"><option value="">未設定</option>${(S.data.warehouses || []).map(w => `<option value="${esc(w.id)}" ${w.id === e.warehouseId ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select>`)}
+        ${f('寄送倉庫（地址在「🏠 倉庫」）', `<select data-ef="warehouseId" class="${INPUT} w-full"><option value="">未設定</option>${(S.data.warehouses || []).map(w => `<option value="${esc(w.id)}" ${w.id === e.warehouseId ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select>`)}
         <div class="space-y-1">
             <span class="text-sm font-bold text-slate-700">成員 / 款式</span>
             <p class="text-xs text-slate-500">勾了「分成員」的商品，客人下單時要選這些款式。用逗號分隔。</p>
