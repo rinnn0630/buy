@@ -808,6 +808,7 @@ function batchView() {
     </div>`;
 }
 
+// 以賣貨便範本（templates/batch_template.xlsm）為底，清掉範例列後填入資料，版面與分頁都和範本相同
 async function batchExport() {
     const { ok } = batchCurrent();
     const chosen = ok.filter(r => S.bsel.has(r.shop));
@@ -820,31 +821,39 @@ async function batchExport() {
             document.head.appendChild(s);
         });
     }
+    const resp = await fetch('templates/batch_template.xlsm', { cache: 'no-store' });
+    if (!resp.ok) throw new Error('找不到範本檔（templates/batch_template.xlsm）');
+    const buf = await resp.arrayBuffer();
     // 賣貨便每個匯入檔最多 10 個賣場，超過就分成多個檔案
     const PER_FILE = 10;
     const parts = [];
     for (let i = 0; i < chosen.length; i += PER_FILE) parts.push(chosen.slice(i, i + PER_FILE));
-    // 範本版面：第 1 列標題、第 2～5 列說明、第 6 列欄位名稱、第 7 列開始資料（中間不留空列）
-    const head = (title, sub) => [[title], ...sub.map(x => [x])];
-    const shopHead = head('賣貨便- 賣場匯入檢核', ['請在本檔案填入商品資料，一次最多可以上傳 10 筆賣場資料', '按下 「驗證」 後，會協助您檢查資料格式。', '【註：若整筆資料不要，請選取整列後按右鍵刪除】', '違規字規範請參照 賣貨便禁止和限制商品政策']);
-    const prodHead = head('賣貨便- 單規格商品匯入檢核', ['請在本檔案填入商品資料，單個賣場最多可以上傳 100 筆商品資料', '按下 「驗證」 後，會協助您檢查資料格式。', '【註：若整筆資料不要，請選取整列後按右鍵刪除】', '違規字規範請參照 賣貨便禁止和限制商品政策']);
-    const date = new Date().toISOString().slice(0, 10);
     if (parts.length > 1 && !confirm(`共 ${chosen.length} 個賣場，會分成 ${parts.length} 個檔案（每檔最多 10 個賣場），要全部下載嗎？`)) return;
+    const date = new Date().toISOString().slice(0, 10);
     parts.forEach((part, idx) => {
-        const shopRows = part.map(r => ['常溫', r.shop, '', '', '不限', '', '', '', '', '', 0, '', '', '', '', '', '', '']);
-        const prodRows = part.map(r => [r.shop, r.item, '', r.groups.join('、'), '一組', 1, r.fee, '', '新品', '', '']);
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([...shopHead, SHOP_COLS, ...shopRows]), '賣場匯入');
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([...prodHead, PROD_COLS, ...prodRows]), '單規格商品匯入');
-        // 賣貨便匯入時會檢查這個分頁是否存在，名稱要和範本完全相同
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
-            ['填寫說明'], ['賣場匯入：每列一個賣場，賣場名稱為買家 FB 名，固定運費填 0。'],
-            ['單規格商品匯入：每列一個商品，賣場名稱要和賣場匯入的一致，價格為二補金額，數量 1，規格「一組」，商品狀態「新品」。'],
-            ['每次最多 10 個賣場，每個賣場最多 50 個商品，檔案大小 2MB 以內。']
-        ]), '填寫說明(請先詳閱)');
-        XLSX.writeFile(wb, `賣貨便_批次上架_${date}${parts.length > 1 ? '_' + (idx + 1) : ''}.xlsx`);
+        const wb = XLSX.read(buf, { type: 'array' });
+        fillSheet(wb.Sheets['賣場匯入'], 7, part.map(r => ['常溫', r.shop, '', '', '不限', '', '', '', '', '', 0, '', '', '', '', '', '', '']), 19);
+        fillSheet(wb.Sheets['單規格商品匯入'], 7, part.map(r => [r.shop, r.item, '', r.groups.join('、'), '一組', 1, r.fee, '', '新品', '', '']), 13);
+        fillSheet(wb.Sheets['雙規格商品匯入'], 7, [], 16);
+        XLSX.writeFile(wb, `賣貨便_批次上架_${date}${parts.length > 1 ? '_' + (idx + 1) : ''}.xlsm`, { bookType: 'xlsm' });
     });
     toast(`已匯出 ${chosen.length} 個賣場（${parts.length} 個檔案）`);
+}
+
+// 清掉 startRow 以下的範例列，再從 startRow 寫入資料
+function fillSheet(ws, startRow, rows, ncols) {
+    Object.keys(ws).forEach(k => {
+        if (k[0] === '!') return;
+        const m = k.match(/^[A-Z]+(\d+)$/);
+        if (m && +m[1] >= startRow) delete ws[k];
+    });
+    rows.forEach((row, i) => row.forEach((v, c) => {
+        if (v === '' || v === undefined || v === null) return;
+        const addr = XLSX.utils.encode_cell({ r: startRow - 1 + i, c });
+        ws[addr] = typeof v === 'number' ? { t: 'n', v } : { t: 's', v: String(v) };
+    }));
+    const lastRow = Math.max(startRow - 1 + rows.length, 6);
+    ws['!ref'] = `A1:${XLSX.utils.encode_col(ncols - 1)}${lastRow}`;
 }
 
 /* ---------- 事件 ---------- */
