@@ -835,6 +835,12 @@ async function batchExport() {
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([...shopHead, SHOP_COLS, ...shopRows]), '賣場匯入');
         XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([...prodHead, PROD_COLS, ...prodRows]), '單規格商品匯入');
+        // 賣貨便匯入時會檢查這個分頁是否存在，名稱要和範本完全相同
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+            ['填寫說明'], ['賣場匯入：每列一個賣場，賣場名稱為買家 FB 名，固定運費填 0。'],
+            ['單規格商品匯入：每列一個商品，賣場名稱要和賣場匯入的一致，價格為二補金額，數量 1，規格「一組」，商品狀態「新品」。'],
+            ['每次最多 10 個賣場，每個賣場最多 50 個商品，檔案大小 2MB 以內。']
+        ]), '填寫說明(請先詳閱)');
         XLSX.writeFile(wb, `賣貨便_批次上架_${date}${parts.length > 1 ? '_' + (idx + 1) : ''}.xlsx`);
     });
     toast(`已匯出 ${chosen.length} 個賣場（${parts.length} 個檔案）`);
